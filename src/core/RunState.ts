@@ -12,6 +12,8 @@ export interface RunData {
   xp: number; level: number; glints: number; flasks: number; maxFlasks: number;
   abilities: { flame: boolean; double: boolean; breath: boolean; wall: boolean; slam: boolean; ward: boolean; step: boolean; celestial: boolean; glide: boolean; cinder: boolean; still: boolean };
   mats: Record<string, number>; cycle: number; mods: string[]; trial: { i: number } | null;
+  /** Seconds spent in each area. */
+  areas: Record<string, number>;
   /** Skill points kept from earlier cycles. */
   carried: number;
   items: string[]; temper: Record<string, number>;
@@ -38,7 +40,7 @@ export function newRun(slot: number, mode: ModeId): RunData {
     slot, mode, playtime: 0, savedAt: 0, room: 'glade', x: 0, y: 0, checkpoint: { room: 'glade', x: 0, y: 0 },
     hp: 100, baseHp: 100, energy: 60, baseEnergy: 60, xp: 0, level: 1, glints: 0, flasks: f, maxFlasks: f,
     abilities: { flame: false, double: true, breath: false, wall: false, slam: false, ward: false, step: false, celestial: false, glide: false, cinder: false, still: false }, mats: {}, cycle: 0, mods: [], trial: null, carried: 0, items: ['sword'], temper: {},
-    equipped: { weapon: 'sword', helm: null, armour: null, gloves: null, boots: null, ring: null, charm: null }, skills: [], flags: {}, quests: {}, explored: {}, kills: 0, deaths: 0,
+    equipped: { weapon: 'sword', helm: null, armour: null, gloves: null, boots: null, ring: null, charm: null }, skills: [], flags: {}, quests: {}, explored: {}, areas: {}, kills: 0, deaths: 0,
   };
 }
 

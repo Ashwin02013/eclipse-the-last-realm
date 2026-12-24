@@ -121,7 +121,7 @@ export class Player {
     b.x += dir * best; b.vx = dir * 200; b.vy = Math.min(b.vy, 0); this.act = null; this.motor.facing = dir as 1 | -1; this.motor.dodgeCd = 0.3; this.invuln = Math.max(this.invuln, 0.28); audio.play('dash', 1, 1.4); fx.burst('soul', b.x, b.y - 40, 20, 0xa080ff); this.scarf.reset(b.x, b.y - 60); return true;
   }
   /** Harm from the air itself: no knockback, and rolling does not help. */
-  scald(n: number) { if (!this.alive || this.frozen) return; this.flashT = 0.08; audio.play('hurt', 0.5, 1.3); this.w.fx.burst('ember', this.body.x, this.body.y - 40, 8, 0xd060e0); this.lose(incoming(n)); }
+  scald(n: number) { if (!this.alive || this.frozen) return; this.w.futile('blight'); this.flashT = 0.08; audio.play('hurt', 0.5, 1.3); this.w.fx.burst('ember', this.body.x, this.body.y - 40, 8, 0xd060e0); this.lose(incoming(n)); }
   /** Guardian's Weight: shatters cracked floors and throws a wave each way. */
   private slam() {
     this.slamming = false; const { fx, shots, foes } = this.w, b = this.body, dmg = Math.round(run.attackPower('sword') * 1.6), hit = { dmg, crit: false, knock: 300, poise: 50, kind: 'slam' as const, guardBreak: true };
@@ -202,6 +202,7 @@ export class Player {
       const { dmg, crit } = playerDamage(run.attackPower(id), a.s.mult * (last ? 1.4 : 1) * (behind ? 1.5 : 1), o.open === true || this.ghost > 0); this.ghost = 0;
       const x = clamp(b.x + f * (bx + bw * 0.62), r.x + 4, r.x + r.w - 4), y = clamp(b.y + by + bh * 0.5, r.y + 6, r.y + r.h - 6);
       const res = e.takeHit({ dmg, crit, dir: f, knock: a.s.knock, poise: a.s.poise * (last ? 2 : 1), kind: a.s.swing === 'plunge' ? 'plunge' : 'melee', guardBreak: this.wd.guardBreak || a.charged, x, y, lift: a.s.lift });
+      if (res === 'blocked') this.w.futile('shield');
       if (res === 'immune') continue;
       if (res === 'hit') { if (run.data.abilities.celestial && run.celestial <= 0) run.charge = Math.min(100, run.charge + (a.charged ? 9 : 4) * (this.wd.id === 'twins' ? 0.6 : 1)); run.data.energy = Math.min(run.maxEnergy, run.data.energy + (a.charged ? 7 : 4)); fx.stop(a.s.stop * (crit ? 1.4 : 1)); fx.shake(a.s.shake * (crit ? 1.4 : 1)); }
       if (a.s.swing === 'plunge') { b.vy = -660; b.grounded = false; this.motor.usedDouble = false; this.motor.usedDash = false; this.act = null; return; }
@@ -250,12 +251,12 @@ export class Player {
     const b = this.body, { grid, scene, after } = this.w; if (!this.alive || this.thornT > 0) return;
     const l = Math.floor((b.x - 10) / TILE), r = Math.floor((b.x + 10) / TILE), cy = Math.floor((b.y - 8) / TILE); let on = false;
     for (let x = l; x <= r; x++) if (grid.at(x, cy) === Cell.Thorns) on = true;
-    if (!on || (run.data.abilities.cinder && this.lava)) return; if (this.lava) this.afflict('burn'); this.thornT = 1; this.hurt(incoming(12)); if (!this.alive) return;
+    if (!on || (run.data.abilities.cinder && this.lava)) return; if (this.lava) this.afflict('burn'); this.thornT = 1; this.w.futile('thorns'); this.hurt(incoming(12)); if (!this.alive) return;
     this.frozen = true; const cam = scene.cameras.main; cam.fadeOut(170, 6, 4, 12);
-    after(0.23, () => { b.x = this.safe.x; b.y = this.safe.y; b.vx = b.vy = 0; this.act = null; this.frozen = false; this.invuln = 1.2; cam.fadeIn(260, 6, 4, 12); });
+    after(0.23, () => { b.ride = null; b.x = this.safe.x; b.y = this.safe.y; b.vx = b.vy = 0; this.act = null; this.frozen = false; this.invuln = 1.2; cam.fadeIn(260, 6, 4, 12); });
   }
   rest() { this.act = { k: 'rest', t: 0 }; this.body.vx = 0; }
-  place(x: number, y: number, dir: 1 | -1) { const b = this.body; b.x = x; b.y = y; b.vx = b.vy = 0; this.motor.facing = dir; this.safe = { x, y }; this.scarf.reset(x, y - 60); }
+  place(x: number, y: number, dir: 1 | -1) { const b = this.body; b.ride = null; b.x = x; b.y = y; b.vx = b.vy = 0; this.motor.facing = dir; this.safe = { x, y }; this.scarf.reset(x, y - 60); }
 
   private strikePose(s: Strike, p: number): Pose {
     const staff = this.wd.id === 'staff'; let q: Pose;

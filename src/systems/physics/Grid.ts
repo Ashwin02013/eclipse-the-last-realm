@@ -2,7 +2,10 @@ import { TILE } from '../../core/GameConfig';
 
 export const enum Cell { Empty = 0, Solid = 1, OneWay = 2, Thorns = 3, Water = 4 }
 
+/** Something that carries whoever stands on it. `x` and `y` are the middle of its top edge. */
+export interface Mover { x: number; y: number; w: number; py: number }
 export class Grid {
+  readonly movers: Mover[] = [];
   /** Solid cells a shadowstep may pass through. */
   readonly phase = new Set<number>();
   constructor(readonly w: number, readonly h: number, readonly cells: Uint8Array) {}

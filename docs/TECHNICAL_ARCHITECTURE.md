@@ -40,6 +40,10 @@ Phaser 3.90 (WebGL), TypeScript, Vite, Howler. `npm install`, then `npm run dev`
 One build in `dist/` serves every platform.
 - `public/`: icons, web app manifest and offline worker for the installable web version.
 - `src/ui/Touch.ts`: thumb controls. They appear on the first touch and leave when a key, mouse or gamepad is used.
+- `src/entities/props/Works.ts`: platforms, traps, chimes, keys, rings. A platform joins `grid.movers`, and `Body` carries whoever stands on it.
+- `src/systems/world/Areas.ts`: area order, progress and what a door still waits for.
+- `tools/wings.mjs`, `tools/wing-data.mjs`: the larger rooms, written as lines of segments. An object with `opens` and `main` belongs to the door `<room>_door`.
+- `src/systems/hints/Guide.ts`: watches for a stuck player and writes the hint. New gates need an entry in `NEEDS`.
 - `src/ui/TouchLayout.ts`: the arranging screen. Positions are saved as fractions of the screen.
 - `apps/mobile`: Capacitor. `prepare.mjs` creates the iPhone or Android project around `dist/`. `sideload.keystore` is a fixed key so updates install over the old app. Use a private key for Google Play.
 - `apps/desktop`: Electron window for Windows and Mac.

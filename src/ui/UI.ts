@@ -1,7 +1,7 @@
 import { bus } from '../core/EventBus';
 import { MODES, VIEW_H, VIEW_W, type ModeId } from '../core/GameConfig';
 import { MODS, run, type RunData } from '../core/RunState';
-import { ENDINGS, ENVS, MATS, RECIPES } from '../data/realm';
+import { ENDINGS, MATS, RECIPES } from '../data/realm';
 import { ITEMS, SLOTS, type Slot } from '../data/items';
 import { PATHS, SKILLS } from '../data/skills';
 import { QUESTS } from '../data/quests';
@@ -10,6 +10,8 @@ import { audio } from '../systems/audio/Audio';
 import { ACTIONS, ACTION_LABEL, DEFAULT_KEYS, keyName, type Action, type Input, type Nav } from '../systems/input/Input';
 import { Save, type Settings } from '../systems/save/Save';
 import { ROOMS } from '../systems/world/Rooms';
+import { areaNo, AREAS, chapterNo, progress } from '../systems/world/Areas';
+const mapTitle = () => { const R = ROOMS[run.data.room].region, p = progress(R); return `${R} <small class="where">Chapter ${chapterNo(R)}, area ${areaNo(R)} of ${AREAS.length}. Rooms ${p.rooms} of ${p.allRooms}, finds ${p.finds} of ${p.allFinds}</small>`; };
 import { drawMap } from './MapView';
 import { clock, gearSide, ICON, vitals } from './parts';
 
@@ -18,14 +20,14 @@ export interface GameHooks {
 }
 type View = 'main' | 'pause' | 'satchel' | 'map' | 'quests' | 'settings' | 'keys' | 'slots' | 'new' | 'mode' | 'credits' | 'over' | 'shrine' | 'shop' | 'erase' | 'skills' | 'forge' | 'pack' | 'smith' | 'trial' | 'trialend' | 'endings' | 'after' | 'travel';
 const TABS: [View, string][] = [['satchel', 'Satchel'], ['skills', 'Skills'], ['map', 'Map'], ['quests', 'Journal']];
-const SHRINES: [string, string, string][] = [['shrine_rootway', 'Rootway Crossing', 'rootway'], ['shrine_burrow', 'Hollow Burrow', 'burrow'], ['shrine_square', 'Candle Square', 'square'], ['shrine_cellars', 'The Undercroft', 'cellars'], ['shrine_gallery', 'Crystal Gallery', 'gallery'], ['shrine_atrium', 'The Sunken Atrium', 'atrium'], ['shrine_threshold', 'The Threshold', 'threshold'], ...ENVS.map((e): [string, string, string] => [`shrine_${e.id}`, e.name, `${e.id}_b`])];
+const SHRINES: [string, string, string][] = Object.values(ROOMS).flatMap((r) => r.objects.filter((o) => o.type === 'shrine').map((o): [string, string, string] => [String(o.props.id), r.title, r.id]));
 const el = (cls: string, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
 const time = (s: number) => `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
 
 /** All interface: HUD, cinematics and menus. One focus model serves mouse, keyboard and gamepad. */
 class UI {
   private root!: HTMLElement; private input!: Input; hooks!: GameHooks; settings: Settings = Save.settings();
-  private hudEl!: HTMLElement; private promptEl!: HTMLElement; private bossEl!: HTMLElement; private bannerEl!: HTMLElement; private toastsEl!: HTMLElement; private savedEl!: HTMLElement; private screenEl!: HTMLElement; private loadEl!: HTMLElement;
+  private hudEl!: HTMLElement; private promptEl!: HTMLElement; private hintEl = el('tip'); private bossEl!: HTMLElement; private bannerEl!: HTMLElement; private toastsEl!: HTMLElement; private savedEl!: HTMLElement; private screenEl!: HTMLElement; private loadEl!: HTMLElement;
   private stack: View[] = []; private sel = 0; private slot = 1; private sort: 'kind' | 'rarity' | 'name' = 'kind'; private overlay: ((n: Nav) => void) | null = null; private last = ''; private promptHtml = '';
   private mods: string[] = []; private smithName = ''; private result = { n: 0, of: 25, t: 0, best: false }; private onEnd: (id: string) => void = () => undefined;
   get view(): View | undefined { return this.stack[this.stack.length - 1]; }
@@ -33,7 +35,7 @@ class UI {
   get blocking() { return this.stack.length > 0 || !!this.overlay; }
 
   get canGoBack() { const v = this.view; return !!v && !this.overlay && !['main', 'over', 'trialend', 'after'].includes(v); }
-  touchState() { const d = run.data; return { near: this.promptHtml.includes(this.kbd('interact')), flame: d.abilities.flame, hot: d.energy >= run.flameCost, weapons: d.items.filter((i) => ITEMS[i]?.kind === 'weapon').length, flasks: d.flasks, weapon: d.equipped.weapon }; }
+  touchState() { const d = run.data; return { near: this.promptHtml.includes(this.kbd('interact')), flame: d.abilities.flame, hot: d.energy >= run.flameCost, weapons: d.items.filter((i) => ITEMS[i]?.kind === 'weapon').length, flasks: d.flasks, weapon: d.equipped.weapon, hint: this.hinting }; }
 
   /** Opens the control arranging screen. Set by the touch controls. */
   arrange: () => void = () => undefined; private laying = false;
@@ -50,7 +52,7 @@ class UI {
   init(root: HTMLElement, input: Input) {
     this.root = root; this.input = input; input.keys = this.settings.keys;
     this.loadEl = el('load', '<div><h1>ECLIPSE</h1><i><b></b></i></div>'); this.hudEl = el('hud off'); this.bossEl = el('boss', '<span></span><div class="bar"><i class="lag"></i><i class="fill"></i></div>'); this.promptEl = el('prompt'); this.bannerEl = el('banner'); this.toastsEl = el('toasts'); this.savedEl = el('saved', 'Saved'); this.screenEl = el('hide');
-    root.append(this.hudEl, this.bossEl, this.promptEl, this.bannerEl, this.toastsEl, this.savedEl, this.screenEl, this.loadEl);
+    this.hintEl.addEventListener('click', () => input.press('hint')); root.append(this.hintEl, this.hudEl, this.bossEl, this.promptEl, this.bannerEl, this.toastsEl, this.savedEl, this.screenEl, this.loadEl);
     const fit = () => { const k = Math.min(innerWidth / VIEW_W, innerHeight / VIEW_H); root.style.transform = `translate(${(innerWidth - VIEW_W * k) / 2}px,${(innerHeight - VIEW_H * k) / 2}px) scale(${k})`; }; addEventListener('resize', fit); fit();
     input.onNav = (n) => this.nav(n);
     input.onMenuAction = (a) => { if (this.overlay || this.laying) return; const m: Partial<Record<Action, View>> = { inventory: 'satchel', map: 'map' }; const v = this.view; if (m[a] && v && ['pause', 'satchel', 'skills', 'map', 'quests'].includes(v)) { if (v === m[a]) this.back(); else this.replace(m[a]!); } };
@@ -64,6 +66,11 @@ class UI {
   loaded() { this.loadEl.style.opacity = '0'; setTimeout(() => this.loadEl.remove(), 720); }
 
   // HUD
+  /** How to use the thing beside you, in words that fit the device. */
+  get useIt() { return this.input.device === 'touch' ? 'tap the round button that appears' : `press ${this.kbd('interact')}`; }
+  private hinting = false; private hintTold = false;
+  /** Lights the Hint button when the guide has something to say. */
+  hint(on: boolean) { if (on === this.hinting) return; this.hinting = on; this.hintEl.innerHTML = `${this.kbd('hint')} Hint`; this.hintEl.classList.toggle('on', on); if (on) { audio.play('relic', 0.3, 1.7); if (!this.hintTold) { this.hintTold = true; this.toast('Need a hand?', this.input.device === 'touch' ? 'Tap the glowing Hint button' : `Press ${this.input.label('hint')} for a hint`); } } }
   hud(on: boolean) { this.hudEl.classList.toggle('off', !on); this.bossEl.classList.remove('on'); if (!on) this.prompt(null); }
   refresh() { const h = vitals(this.input); if (h.key !== this.last) { this.last = h.key; if (!this.hudEl.firstChild) this.hudEl.innerHTML = h.html(); h.patch(this.hudEl); } }
   prompt(html: string | null) { const v = html ?? ''; if (v === this.promptHtml) return; this.promptHtml = v; if (v) this.promptEl.innerHTML = v; this.promptEl.classList.toggle('on', !!v); }
@@ -73,15 +80,18 @@ class UI {
   letterbox(on: boolean) { this.root.classList.add('lb'); void this.root.offsetWidth; this.root.classList.toggle('on', on); this.hudEl.style.visibility = on ? 'hidden' : ''; }
 
   // Cinematics
-  private hold(fn: (n: Nav) => void, node: HTMLElement) { this.overlay = fn; this.input.menuOpen = true; this.input.clear(); node.addEventListener('click', () => fn('ok')); this.root.append(node); }
-  private release(node: HTMLElement) { node.remove(); this.overlay = null; this.input.menuOpen = this.stack.length > 0; this.input.clear(); }
+  private hold(fn: (n: Nav) => void, node: HTMLElement) { this.overlay = fn; this.input.menuOpen = true; this.input.clear(); node.addEventListener('click', () => fn('ok')); this.root.append(node);
+    // On a phone the whole screen moves the words on, not only the box they are in.
+    if (this.shade) this.shade.remove(); this.shade = el('tapall'); this.shade.addEventListener('click', () => fn('ok')); this.root.insertBefore(this.shade, node); }
+  private shade: HTMLElement | null = null;
+  private release(node: HTMLElement) { node.remove(); this.shade?.remove(); this.shade = null; this.overlay = null; this.input.menuOpen = this.stack.length > 0; this.input.clear(); }
   /** Lines appear one after another on black. Skippable once shown. */
   cards(lines: string[], done: () => void) {
     const n = el('card', `<div>${lines.map((l, i) => `<p style="animation-delay:${0.5 + i * 1.7}s">${l}</p>`).join('')}</div><small>${this.kbd('interact')} continue</small>`); let armed = false; setTimeout(() => (armed = true), 700);
     this.hold((k) => { if (!armed || (k !== 'ok' && k !== 'back')) return; armed = false; const ps = [...n.querySelectorAll('p')], pending = ps.filter((p) => Number(getComputedStyle(p).opacity) < 0.98); if (pending.length) { ps.forEach((p) => { p.style.animation = 'none'; p.style.opacity = '1'; }); setTimeout(() => (armed = true), 250); return; } audio.play('confirm', 0.6); this.release(n); done(); }, n);
   }
   /** Tests: dismiss whatever cinematic is showing. */
-  skip() { this.root.querySelectorAll('.card, .dlg').forEach((n) => n.remove()); this.overlay = null; this.input.menuOpen = this.stack.length > 0; }
+  skip() { this.root.querySelectorAll('.card, .dlg, .tapall').forEach((n) => n.remove()); this.shade = null; this.overlay = null; this.input.menuOpen = this.stack.length > 0; }
   dialogue(lines: Line[], done: () => void) {
     let i = 0; const n = el('dlg'), show = () => (n.innerHTML = `<h3>${lines[i].who}</h3><p>${lines[i].text}</p><small>${this.kbd('interact')}</small>`); show();
     this.hold((k) => { if (k !== 'ok' && k !== 'back') return; audio.play('ui'); if (++i < lines.length) show(); else { this.release(n); done(); } }, n);
@@ -187,7 +197,7 @@ class UI {
       case 'skills': S.innerHTML = tabs(`<div class="cols tree"><div class="paths">${PATHS.map(([p, n, c]) => `<div style="--c:${c}"><h3>${n}</h3>${SKILLS.filter((k) => k.path === p).map((k) => `<button class="f node ${run.skill(k.id) ? 'own' : run.canLearn(k.id) ? 'can' : ''}" data-a="skill:${k.id}">${k.name}</button>`).join('')}</div>`).join('')}</div><div class="side"></div></div>`, `${run.skillPoints} ${run.skillPoints === 1 ? 'point' : 'points'} to spend`); break;
       case 'pack': S.innerHTML = `<div class="frame"><div class="tabs"><button class="cur">Perrin's pack</button><span>${d.glints} glints</span></div><div class="body"><div class="cols"><div class="list">${this.packed().map((g) => row(`buy:${g.id}`, g.name, g.ok ? String(g.cost) : g.note, '', !g.ok)).join('')}${row('back', 'Leave')}</div><div class="side"></div></div></div></div>`; break;
       case 'forge': S.innerHTML = `<div class="frame"><div class="tabs"><button class="cur">Orla's forge</button><span>${d.glints} glints</span></div><div class="body"><div class="cols"><div class="list">${this.forged().map((g) => row(`buy:${g.id}`, g.name, g.ok ? String(g.cost) : g.note, '', !g.ok)).join('')}${row('back', 'Leave')}</div><div class="side"></div></div></div></div>`; break;
-      case 'map': S.innerHTML = tabs('<div class="map"><canvas width="2224" height="1080"></canvas><div class="legend"><span><i style="background:#fff3d8;border-radius:50%"></i>You</span><span><i style="background:#ffb45c"></i>Shrine</span><span><i style="background:#c98bff"></i>Sealed gate</span><span><i style="border:2px solid #ff7a6a;border-radius:50%"></i>Keeper</span><span><i style="border:2px solid #8fe0a0;transform:rotate(45deg)"></i>Objective</span></div></div>', ROOMS[d.room].region); drawMap(S.querySelector('canvas')!); break;
+      case 'map': S.innerHTML = tabs('<div class="map"><canvas width="2224" height="1080"></canvas><div class="legend"><span><i style="background:#fff3d8;border-radius:50%"></i>You</span><span><i style="background:#ffb45c"></i>Shrine</span><span><i style="background:#c98bff"></i>Sealed gate</span><span><i style="border:2px solid #ff7a6a;border-radius:50%"></i>Keeper</span><span><i style="border:2px solid #8fe0a0;transform:rotate(45deg)"></i>Objective</span></div></div>', mapTitle()); drawMap(S.querySelector('canvas')!); break;
       case 'quests': { const ids = Object.keys(d.quests), sec = (t: string, l: string[]) => (l.length ? `<div class="grp">${t}</div>${l.map((i) => row(`q:${i}`, QUESTS[i].name, d.quests[i].claimed ? 'Complete' : `${d.quests[i].count}/${QUESTS[i].goal}`)).join('')}` : ''); S.innerHTML = tabs(ids.length ? `<div class="cols"><div class="list">${sec('Active', ids.filter((i) => !d.quests[i].claimed))}${sec('Complete', ids.filter((i) => d.quests[i].claimed))}</div><div class="side"></div></div>` : '<p style="padding:16px">Nothing written yet. The road east will change that.</p>', `${ids.filter((i) => d.quests[i].claimed).length} of ${ids.length} complete`); break; }
       case 'settings': { const s = this.settings, sl = (k: 'master' | 'music' | 'sfx', t: string) => `<button class="f row" data-v="${k}">${t}<span class="slider"><i><b style="width:${s[k] * 100}%"></b></i><u>${Math.round(s[k] * 100)}</u></span></button>`; S.innerHTML = `<div class="panel"><h2>Settings</h2>${sl('master', 'Master volume')}${sl('music', 'Music')}${sl('sfx', 'Sound effects')}${row('toggle:shake', 'Screen shake', s.shake ? 'On' : 'Off')}${row('toggle:numbers', 'Damage numbers', s.numbers ? 'On' : 'Off')}${row('toggle:lite', 'Reduced effects', s.lite ? 'On' : 'Off')}${this.input.device === 'touch' ? row('arrange', 'Arrange buttons and joystick') + row('stick', 'Joystick', s.touch.fixed ? 'Fixed in place' : 'Follows your thumb') : ''}${row('go:keys', this.input.device === 'touch' ? 'Keyboard controls' : 'Controls')}${row('back', 'Back')}</div>`; break; }
       case 'keys': S.innerHTML = `<div class="panel" style="width:1130px"><h2>Controls</h2><div class="keys">${ACTIONS.flatMap((a) => [0, 1].map((i) => row(`bind:${a}.${i}`, i ? '<span style="color:var(--dim)">Alternate</span>' : ACTION_LABEL[a], keyName(this.input.keys[a][i])))).join('')}</div>${row('defaults', 'Restore defaults')}${row('back', 'Back')}</div>`; break;

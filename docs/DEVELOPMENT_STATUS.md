@@ -1,20 +1,25 @@
 # Development status
 
-Version 1.2.1, 24 December 2026. Complete from the first room to all three endings, and tested by scripts.
+Version 1.3.0, 24 December 2026. Complete from the first room to all three endings, and tested by scripts.
 
 ## Built
-- 25 environments, 104 rooms, one continuous road from Whispering Woods to The Last Realm.
+- 25 environments, 154 rooms, one continuous road from Whispering Woods to The Last Realm.
 - 25 bosses with three phases each. The twenty in Chapters 2 to 5 share one engine: five body types, 24 moves and five weaknesses, combined differently for each boss.
 - 13 enemy kinds, and six elemental variants that change damage, colour, death effect and behaviour.
 - 12 abilities, six weapons, seven equipment slots, 61 items, four skill paths.
 - Burning, chill and poison on the player. Lava, ice, wind, low gravity, vents, icicles, crumbling ledges, portals.
-- 60 quests, 28 townsfolk, 27 shrines with travel.
+- 60 quests, 28 townsfolk, 52 shrines with travel.
 - Crafting, Trial of Keepers, New Game Plus, five optional rules, three endings.
 - Composed music for every environment and every keeper. Saves from 0.1.0 onward should still load.
 
 ## Not built
 - Townsfolk schedules. They stay in one place.
-- Chapters 2 to 5 share a four-room plan per environment. Layout, hazards, foes and scenery differ, but they are less individual than Chapter 1.
+- Chapters 2 to 5 share a six-room plan per environment. Layout, hazards, foes and scenery differ, but they are less individual than Chapter 1.
+
+## New in 1.3.0
+- Fifty new rooms, two in every area, with puzzles, traps, secrets and 25 champions. See `docs/PROGRESSION_AUDIT.md`.
+- The game says which area this is, how much of it has been found, and when it is finished.
+- Old saves load. New rooms behind the player open by themselves.
 
 ## New in 1.2.1
 - Hollow Soldiers fight harder: a shield that stays up, quick counters, fewer free hits (`node tools/duel.mjs`).
@@ -34,6 +39,7 @@ Version 1.2.1, 24 December 2026. Complete from the first room to all three endin
 - All 25 keepers can be fought, beaten and lead on to the next area (`node tools/campaign.mjs`, `node tools/bosses.mjs`).
 - Endings, New Game Plus, Trial, crafting, favours, afflictions, new abilities, saves and older saves (`node tools/systems.mjs`).
 - Touch controls on two emulated phones and a tablet (`node tools/touch.mjs`).
+- Every new room can be finished and no door can be skipped (`npm run wings`). Every mechanism worked in the running game (`node tools/works.mjs`). Champions fought by a scripted player (`node tools/rings.mjs`). The opening, area endings and old saves (`node tools/progress.mjs`).
 - Hints at every barrier in the game, early and late (`node tools/hints.mjs`).
 - Arranging the controls (`node tools/layout.mjs`).
 - The desktop window, including saves after a restart, run on Linux.

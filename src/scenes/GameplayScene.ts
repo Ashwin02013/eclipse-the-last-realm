@@ -22,6 +22,8 @@ import { Thornling } from '../entities/enemies/Thornling';
 import { HollowArcher, Mourner, Shade } from '../entities/enemies/VillageFoes';
 import { Burrower, RelicKnight, Sporecap, Stalker, Voidmage, Watcher } from '../entities/enemies/DeepFoes';
 import { Bars, Blight, Cap, Glyph, Veil } from '../entities/props/Depths';
+import { Ambush, Blade, Chime, Key, Lift, Lock, Mural, SIGNS, Spears } from '../entities/props/Works';
+import { areaNo, AREAS, chapterNo, envOf, progress } from '../systems/world/Areas';
 import { Crumble, Icicle, Portal, Sundial, Vent } from '../entities/props/Realm';
 import { Titan } from '../entities/bosses/Titan';
 import { Player } from '../entities/player/Player';
@@ -31,6 +33,7 @@ import { audio } from '../systems/audio/Audio';
 import { Shots } from '../systems/combat/Shots';
 import type { Input } from '../systems/input/Input';
 import { Cell, type Grid } from '../systems/physics/Grid';
+import { Guide } from '../systems/hints/Guide';
 import { quests } from '../systems/quests/QuestLog';
 import { Save } from '../systems/save/Save';
 import { Atmosphere } from '../systems/world/Atmosphere';
@@ -79,7 +82,7 @@ const CHAINS: { flags: string[]; gate: string; text: string; sub: string; half: 
 export class GameplayScene extends Phaser.Scene {
   grid!: Grid; fx!: Fx; light!: Lighting; input2!: Input; shots!: Shots; player!: Player; foes: Foe[] = []; time2 = 0;
   private room!: RoomDef; private props: Prop[] = []; private gates = new Map<string, Gate>(); private exits: RoomObject[] = []; private hints: RoomObject[] = []; private glints!: Glints; private back!: Backdrop; private ter!: Terrain; private air!: Atmosphere; private tufts: { im: Phaser.GameObjects.Image; x: number; bend: number }[] = [];
-  private acc = 0; private leaving = false; private cam = { x: 0, y: 0, look: 0 }; private bossState: 'none' | 'wait' | 'fight' | 'won' = 'none'; boss: Boss | null = null; private cleared = false; private stage: Stage | null = null; private wet = false; private arrival!: Arrival; private focus: { x: number; y: number } | null = null; private near: Prop | null = null; private fogT = 0; private autoSaveT = 0;
+  private acc = 0; private leaving = false; private cam = { x: 0, y: 0, look: 0 }; private bossState: 'none' | 'wait' | 'fight' | 'won' = 'none'; boss: Boss | null = null; private cleared = false; private stage: Stage | null = null; private wet = false; private arrival!: Arrival; private focus: { x: number; y: number } | null = null; private near: Prop | null = null; private guide!: Guide; private fogT = 0; private autoSaveT = 0;
   /** Tests drive the simulation by hand. */
   manual = false;
   constructor() { super('game'); }
@@ -89,10 +92,12 @@ export class GameplayScene extends Phaser.Scene {
   init(a: Arrival) { this.arrival = a; }
   create() {
     const a = this.arrival, r = (this.room = ROOMS[a.room] ?? ROOMS.glade), th = THEMES[r.theme]; this.input2 = this.game.registry.get('input') as Input;
-    this.timers = []; this.foes = []; this.props = []; this.exits = []; this.hints = []; this.gates.clear(); this.tufts = []; this.leaving = false; this.bossState = 'none'; this.boss = null; this.cleared = false; this.stage = null; this.slowT = 0; this.acc = 0; this.near = null; this.focus = null; this.wet = false; this.autoSaveT = 0;
+    this.timers = []; this.foes = []; this.props = []; this.exits = []; this.hints = []; this.gates.clear(); this.tufts = []; this.leaving = false; this.bossState = 'none'; this.boss = null; this.cleared = false; this.stage = null; this.slowT = 0; this.acc = 0; this.near = null; this.focus = null; this.wet = false; this.autoSaveT = 0; this.sealed = false; this.tune = ''; this.bellX = 0;
+    // Someone who has already been past this room must be able to walk back through it.
+    if (a.exit === 'east' && !run.has(`seen_${r.id}`)) for (const o of r.objects) if (o.type === 'gate' && !o.props.open && r.objects.some((q) => q.props.main && q.props.opens === `${r.id}_door`)) run.set(String(o.props.id));
     this.grid = makeGrid(r); this.light = new Lighting(this, th.ambient); this.fx = new Fx(this, this.light); this.fx.shakeOn = ui.settings.shake; this.game.registry.set('numbers', ui.settings.numbers); this.registry.set('numbers', ui.settings.numbers);
     this.back = new Backdrop(this, th, r.id); this.ter = new Terrain(this, this.grid, th, r.id); this.air = new Atmosphere(this, th, r.id, this.grid, this.light, this.fx); this.setLite(ui.settings.lite);
-    const self = this; this.asWorld = { scene: this, get grid() { return self.grid; }, fx: this.fx, light: this.light, input: this.input2, get shots() { return self.shots; }, get player() { return self.player; }, get foes() { return self.foes; }, get time() { return self.time2; }, dropGlints: (x, y, n) => this.glints.drop(x, y, n), onPlayerDeath: () => this.died(), after: (t, f) => this.after(t, f), slow: (s) => this.slowFor(s), lit: (x, y) => this.isLit(x, y) };
+    const self = this; this.asWorld = { scene: this, get grid() { return self.grid; }, fx: this.fx, light: this.light, input: this.input2, get shots() { return self.shots; }, get player() { return self.player; }, get foes() { return self.foes; }, get time() { return self.time2; }, futile: (f) => this.guide?.futile(f), dropGlints: (x, y, n) => this.glints.drop(x, y, n), onPlayerDeath: () => this.died(), after: (t, f) => this.after(t, f), slow: (s) => this.slowFor(s), lit: (x, y) => this.isLit(x, y) };
     const env = this.envOf(r.id), later = run.data.cycle > 0 && !env; run.heat = later ? 1.8 : 1;
     this.shots = new Shots(this.asWorld); this.glints = new Glints(this.asWorld);
 
@@ -101,15 +106,22 @@ export class GameplayScene extends Phaser.Scene {
     if (later) for (const f of this.foes) if (f === this.boss) { const b = f as unknown as { hp: number; maxHp: number }; b.hp = b.maxHp = b.maxHp * 2.6; }
     this.ter.tufts.forEach((t) => { const im = this.add.image(t.x, t.y, `tuft${t.k}`).setOrigin(0.5, 1).setScale(0.5).setTint(Phaser.Display.Color.HexStringToColor(t.k === 2 ? '#e8e0c0' : th.plant).color).setDepth(t.k === 1 ? DEPTH.front : DEPTH.prop); this.tufts.push({ im, x: t.x, bend: 0 }); }); this.ter.glows.forEach((g, i) => { if (i % 2 === 0) this.light.add({ x: g.x, y: g.y, r: 130, color: Phaser.Display.Color.HexStringToColor(th.plant).color, a: 0.5 }); });
 
+    this.guide = new Guide({ room: r, get player() { return self.player; }, get foes() { return self.foes; }, get fighting() { return self.bossState === 'fight' || self.sealed; }, bossId: this.stage ? (Object.entries(STAGES).find(([, v]) => v === this.stage)?.[0] ?? null) : null, shut: (id) => this.gates.get(id)?.shut ?? false, get pressX() { return self.input2.x; } }); ui.hint(false);
     run.data.room = r.id; run.data.x = at.x; run.data.y = at.y; bus.emit('room:entered', { id: r.id }); this.cam.x = at.x - VIEW_W / 2; this.cam.y = at.y - VIEW_H * 0.62; this.camera(0, true); this.cameras.main.fadeIn(420, 3, 5, 10);
     ui.hud(!a.intro); ui.letterbox(false); audio.setAmbience(th.ambience); const stage = this.stage as Stage | null, freed = run.has('boss_guardian'); if (stage) { void audio.setMusic('clearing'); void audio.prepare(stage.music[0]).then(() => audio.prepare(stage.music[1])); } else void audio.setMusic(r.id === 'clearing' ? 'woods' : freed && (r.music === 'village' || r.id === 'chapel') ? 'hearth' : r.music);
-    const first = !run.has(`seen_${r.id}`); run.set(`seen_${r.id}`); if (!a.intro) { if (first) this.after(0.5, () => ui.banner(r.title, r.region)); if (!a.wake) this.save(); if (first && env && r.id.endsWith('_a') && ['valley', 'lake', 'deadcity', 'voidlands'].includes(env.id) && !run.data.trial) this.after(0.1, () => ui.cards([...(env.id === 'valley' ? END_CARD : []), `Chapter ${['', '', 'Two', 'Three', 'Four', 'Five'][env.ch]}`, CHAPTER_NAMES[env.ch]], () => ui.banner(r.title, r.region))); }
-    if (a.intro) { this.player.frozen = true; this.player.act = { k: 'rest', t: 0 }; ui.cards(INTRO, () => { ui.hud(true); ui.banner(r.title, r.region); this.after(0.7, () => (this.player.frozen = false)); this.save(); }); }
+    const first = !run.has(`seen_${r.id}`); run.set(`seen_${r.id}`); if (!a.intro) { if (first) this.after(0.5, () => ui.banner(r.title, this.placeLine(r))); if (!a.wake) this.save(); if (first && env && r.id.endsWith('_a') && ['valley', 'lake', 'deadcity', 'voidlands'].includes(env.id) && !run.data.trial) this.after(0.1, () => ui.cards([...(env.id === 'valley' ? END_CARD : []), `Chapter ${['', '', 'Two', 'Three', 'Four', 'Five'][env.ch]}`, CHAPTER_NAMES[env.ch]], () => ui.banner(r.title, this.placeLine(r)))); }
+    if (a.intro) { this.player.frozen = true; this.player.act = { k: 'rest', t: 0 }; ui.cards([...INTRO, 'Chapter One', CHAPTER_NAMES[1]], () => { ui.hud(true); ui.banner(r.title, this.placeLine(r)); this.after(0.7, () => (this.player.frozen = false)); this.save(); }); }
     if (a.wake) { this.player.rest(); this.save(); }
     const offs = [bus.on('brazier:lit', ({ id }) => this.onBrazier(id)), bus.on('item:gained', () => this.save())]; this.events.once('shutdown', () => { offs.forEach((f) => f()); this.glints.collectAll(); this.props.forEach((p) => p.destroy()); this.foes.forEach((f) => f.destroy()); this.player.destroy(); this.back.destroy(); this.ter.destroy(); this.air.destroy(); });
   }
 
-  private envOf(id: string) { return ENV[id.replace(/_[a-d]$/, '')]; }
+  /** True while the ground here is shut. */
+  private sealed = false;
+  private tune = '';
+  private bellX = 0;
+  /** Where in the whole road this place stands. */
+  private placeLine(r: RoomDef) { return `${r.region} · area ${areaNo(r.region)} of ${AREAS.length}`; }
+  private envOf(id: string) { return envOf(id); }
   /** Builds a foe from `kind` or `kind+trait`, fitted to its chapter. */
   private spawn(type: string, x: number, y: number) {
     const [kind, trait] = type.split('+') as [string, Trait | undefined], w = this.asWorld, env = this.envOf(this.room.id), foe = kind === 'brute' ? new BrambleBrute(w, x, y) : new COMMON[kind](w, x, y);
@@ -126,6 +138,11 @@ export class GameplayScene extends Phaser.Scene {
         case 'folk': { const who = String(o.props.who), f = FOLK[who]; this.props.push(new Npc(w, o.x, o.y, o, who, f.name, () => this.folk(who))); break; }
         case 'vent': this.props.push(new Vent(w, o.x, o.y, env?.boss.tint ?? 0xffa060)); break; case 'icicle': this.props.push(new Icicle(w, o.x, o.y)); break; case 'portal': this.props.push(new Portal(w, o.x, o.y, Number(id), env?.boss.tint ?? 0xc080ff)); break;
         case 'crumble': this.props.push(new Crumble(w, o, Phaser.Display.Color.HexStringToColor(env?.ground[1] ?? '#5a5560').color, Phaser.Display.Color.HexStringToColor(env?.ground[2] ?? '#b0a8b8').color)); break;
+        case 'lift': this.props.push(new Lift(w, o)); break; case 'spears': this.props.push(new Spears(w, o, this.sting(14), this.tint())); break; case 'blade': this.props.push(new Blade(w, o.x, o.y, o, this.sting(18))); break;
+        case 'chime': this.foes.push(new Chime(w, o.x, o.y, o, (c) => this.strike(c, String(o.props.tune), String(o.props.opens)))); break;
+        case 'mural': this.props.push(new Mural(w, o.x, o.y, o, (t) => ui.lore('A carving of four signs', [`In this order: ${t.map((k) => SIGNS[k]).join(', then ')}.`, 'Somewhere near here, four bells carry the same signs.'], () => undefined))); break;
+        case 'key': if (!run.has(id)) this.props.push(new Key(w, o.x, o.y, o, (k) => { run.set(k); bus.emit('toast', { text: 'A key', sub: 'It fits a locked door in this place' }); this.save(); })); break;
+        case 'ambush': this.props.push(new Ambush(w, o, { shut: () => this.shutRing(o), spawn: (k, x, y, n) => this.challenger(k, x, y, n, o), won: () => this.ringWon(o) })); break;
         case 'cap': this.props.push(new Cap(w, o.x, o.y)); break; case 'bars': this.props.push(new Bars(w, o)); break; case 'veil': this.props.push(new Veil(w, o)); break; case 'blight': this.props.push(new Blight(w, o)); break;
         case 'glyph': this.foes.push(new Glyph(w, o.x, o.y, id, String(o.props.look ?? 'bell'), Number(o.props.time ?? 0), (open) => this.timedDoor(String(o.props.opens), open))); break;
         case 'perrin': this.props.push(new Npc(w, o.x, o.y, o, 'perrin', 'Perrin', () => this.greet('perrin', PERRIN, 'boss_devourer', () => ui.open('pack')))); break; case 'ilse': this.props.push(new Npc(w, o.x, o.y, o, 'ilse', 'Ilse', () => this.ilse())); break;
@@ -139,7 +156,7 @@ export class GameplayScene extends Phaser.Scene {
         case 'brute': if (!run.has(`brute_${r.id}`)) this.foes.push(this.spawn('brute', o.x, o.y)); break;
         case 'brazier': this.foes.push(new Brazier(w, o.x, o.y, id)); break; case 'cache': if (!run.has(id)) this.foes.push(new Urn(w, o.x, o.y, id, Number(o.props.glint))); break;
         case 'wall': if (!run.has(id)) this.foes.push(new CrackedWall(w, o, () => { run.set(id); this.save(); })); break;
-        case 'gate': { const g = new Gate(w, o, o.props.open === true || run.has(id) || (id === 'gate_arena_e' && run.has('boss_stag')) || (id === 'gate_nave_e' && run.has('boss_guardian'))); this.gates.set(id, g); this.props.push(g); break; }
+        case 'gate': { const g = new Gate(w, o, o.props.open === true || run.has(id) || (id === 'gate_arena_e' && run.has('boss_stag')) || (id === 'gate_nave_e' && run.has('boss_guardian'))); this.gates.set(id, g); this.props.push(g); if (o.props.key) this.props.push(new Lock(w, o.x + o.w / 2, o.y + o.h, o, String(o.props.key), () => { this.openWay(id); this.save(); })); break; }
         case 'shrine': this.props.push(new Shrine(w, o.x, o.y, o, (s) => this.rest(s))); break; case 'lore': this.props.push(new LoreStone(w, o.x, o.y, o, (k) => { const L = LORE[k] ?? env?.lore; if (!L) return; ui.lore(L.title, L.text, () => { run.set(k); bus.emit('lore:read', { id: k }); if (k === 'lore_burrow') quests.start('oath'); }); })); break;
         case 'chest': this.props.push(new Chest(w, o.x, o.y, o, (it) => this.gain(it.startsWith('item_') ? ENV[it.slice(5)].item : it))); break; case 'mote': if (!run.has(id)) this.props.push(new Mote(w, o.x, o.y, o)); break; case 'wren': this.props.push(new Wren(w, o.x, o.y, o, () => this.talk())); break;
         case 'ember': if (!run.data.abilities.flame) this.props.push(new Orb(w, o.x, o.y, o, 0xffa040, 'Reach for the ember', () => this.ability('flame', 'The First Ember', `${ui.kbd('ability')} casts Flame. It burns foes and wakes what the dark put out.`))); break;
@@ -161,7 +178,13 @@ export class GameplayScene extends Phaser.Scene {
 
   // Story beats
   private ability(k: 'flame' | 'breath' | 'wall', name: string, text: string) { run.data.abilities[k] = true; bus.emit('ability:gained', { id: k }); ui.dialogue([{ who: name, text }], () => this.save()); }
-  private gain(id: string) { const it = ITEMS[id], d = run.data; if (id === 'vessel') { d.baseHp += 25; d.hp = run.maxHp; } else if (!d.items.includes(id)) d.items.push(id); else d.glints += 200; if (it.kind !== 'weapon' && it.kind !== 'vessel' && !d.equipped[it.kind]) d.equipped[it.kind] = id; bus.emit('item:gained', { id }); audio.play('relic', 0.7); ui.dialogue([{ who: it.name, text: it.kind === 'weapon' ? `${it.text} ${ui.kbd('swap')} changes weapon.` : it.text }], () => undefined); }
+  private gain(id: string) {
+    if (id !== 'hoard' && id !== 'scar' && id !== 'wick') { this.gainItem(id); return; } const d = run.data, ch = chapterNo(this.room.region), mat = CHAPTER_MAT[ch]; audio.play('relic', 0.7);
+    if (id === 'scar') { d.baseHp += 5; d.hp = Math.min(run.maxHp, d.hp + 30); ui.dialogue([{ who: 'A keepsake', text: 'What it left behind is still warm. Maximum health is raised by 5.' }], () => this.save()); return; }
+    if (id === 'wick') { d.baseEnergy += 5; d.energy = run.maxEnergy; ui.dialogue([{ who: 'Unburnt wick', text: 'It takes light from your hand and does not give it back. Maximum energy is raised by 5.' }], () => this.save()); return; }
+    const n = 60 + ch * 60; d.glints += n; if (mat) d.mats[mat] = (d.mats[mat] ?? 0) + 3; ui.dialogue([{ who: 'A hidden hoard', text: mat ? `${n} glints, and three measures of ${MATS[mat].name.toLowerCase()}.` : `${n} glints, put away for a day that did not come.` }], () => this.save());
+  }
+  private gainItem(id: string) { const it = ITEMS[id], d = run.data; if (id === 'vessel') { d.baseHp += 25; d.hp = run.maxHp; } else if (!d.items.includes(id)) d.items.push(id); else d.glints += 200; if (it.kind !== 'weapon' && it.kind !== 'vessel' && !d.equipped[it.kind]) d.equipped[it.kind] = id; bus.emit('item:gained', { id }); audio.play('relic', 0.7); ui.dialogue([{ who: it.name, text: it.kind === 'weapon' ? `${it.text} ${ui.kbd('swap')} changes weapon.` : it.text }], () => undefined); }
   private talk() {
     bus.emit('npc:talked', { id: 'wren' }); const q = run.data.quests.motes, shop = () => ui.open('shop');
     if (run.has('boss_stag') && !run.has('wren_freed')) { run.set('wren_freed'); ui.dialogue(WREN.freed, () => (q?.done && !q.claimed ? this.reward() : shop())); return; }
@@ -175,8 +198,35 @@ export class GameplayScene extends Phaser.Scene {
     const q = run.data.quests.tablets, d = run.data; if (!q) { ui.dialogue(ILSE.first, () => { quests.start('tablets'); this.save(); }); return; }
     if (q.done && !q.claimed) { ui.dialogue(ILSE.reward, () => { q.claimed = true; d.glints += 150; bus.emit('quest:updated', { id: 'tablets', text: 'Quest complete. 150 glints' }); this.gain('vessel'); this.save(); }); return; } ui.dialogue(q.claimed ? ILSE.after : ILSE.waiting, () => undefined);
   }
+  // Doors, bells and shut ground
+  private sting(n: number) { return n * (1 + (chapterNo(this.room.region) - 1) * 0.3); }
+  private tint() { return this.envOf(this.room.id)?.boss.tint ?? 0xc070d0; }
+  /** Opens a gate for good, and looks at it if it is far away. */
+  private openWay(id: string) { run.set(id); const g = this.gates.get(id); if (!g) return; if (Math.hypot(g.x - this.player.body.x, g.y - this.player.body.y) > 560) { this.focusOn(g.x, g.y - 80, 1.9); this.after(0.7, () => g.open()); } else g.open(); }
+  private strike(c: Chime, tune: string, door: string) {
+    const all = this.foes.filter((f): f is Chime => f instanceof Chime); if (tune[this.tune.length] === String(c.sym)) { c.on = true; this.tune += c.sym; if (this.tune === tune) { audio.play('relic'); this.fx.flash(0xffe0a0, 0.2, 500); bus.emit('toast', { text: 'The bells agree', sub: 'A door has opened' }); this.after(0.5, () => { this.openWay(door); this.save(); }); } return; }
+    this.tune = ''; this.after(0.25, () => { all.forEach((q) => (q.on = false)); audio.play('bell', 0.5, 0.5); }); bus.emit('toast', { text: 'The notes die away', sub: 'That was not the order. Look for a carving' });
+  }
+  private ringGates(o: RoomObject) { return ['l', 'r'].map((s) => this.gates.get(`gate_arena_${String(o.props.id)}_${s}`)!); }
+  private shutRing(o: RoomObject) { this.sealed = true; this.ringGates(o).forEach((g) => g.close()); void audio.setMusic(o.props.name ? 'champion' : 'ambush', 500); }
+  private challenger(kind: string, x: number, y: number, name: string, o: RoomObject): Foe {
+    const top = kind[0] === '!', f = this.spawn(top ? kind.slice(1) : kind, x, y); f.pen = { x: o.x, y: o.y, w: o.w, h: o.h }; this.foes.push(f); if (!top) return f;
+    const pal = String(o.props.waves).split(/[;,]/).find((k) => k[0] !== '!') ?? 'hollow'; f.crown(name, () => { for (const s of [-1, 1]) { const g = this.spawn(pal, clamp(f.body.x + s * 150, o.x + 40, o.x + o.w - 40), y); g.pen = f.pen; this.fx.burst('soul', g.body.x, g.body.y - 40, 20, 0xff6080); this.foes.push(g); this.called.push(g); } });
+    ui.banner(name, String(o.props.title)); bus.emit('boss:start', { id: 'champion', name, title: String(o.props.title) }); return f;
+  }
+  private called: Foe[] = [];
+  private ringWon(o: RoomObject) {
+    this.sealed = false; const id = String(o.props.id), top = !!o.props.name; run.set(id); for (const f of this.called) if (f.alive) { this.fx.burst('soul', f.body.x, f.body.y - 40, 18, 0xff6080); f.destroy(); this.foes = this.foes.filter((q) => q !== f); } this.called = [];
+    this.ringGates(o).forEach((g) => g.open()); this.glints.drop(o.x + o.w / 2, o.y + o.h - 60, (top ? 70 : 30) * chapterNo(this.room.region)); audio.play('victory', 0.6); void audio.setMusic(this.room.music, 1600); bus.emit('boss:end', { id: '', won: false });
+    if (top) this.after(1.2, () => this.gain('scar')); else bus.emit('toast', { text: 'The way opens' }); this.save();
+  }
+  /** Read once, when a keeper falls: what this area was, and what comes next. */
+  private areaDone(then: () => void) {
+    const R = this.room.region, n = areaNo(R), p = progress(R), ch = chapterNo(R), next = AREAS[n], t = Math.round((run.data.areas[R] ?? 0) / 60), T: string[] = [`Area ${n} of ${AREAS.length}. You found ${p.rooms} of its ${p.allRooms} rooms and ${p.finds} of ${p.allFinds} things hidden in them.`]; if (t > 0) T.push(`You spent ${t} ${t === 1 ? 'minute' : 'minutes'} here.`);
+    if (n % 5 === 0) T.push(`That is the end of Chapter ${['', 'One', 'Two', 'Three', 'Four', 'Five'][ch]}, ${CHAPTER_NAMES[ch]}.`); if (next) T.push(`The road goes on to ${next}.`); ui.lore(`${R} is behind you`, T, then);
+  }
   /** Opens or shuts a door on a timer. Refuses to shut on top of the player. */
-  private timedDoor(id: string, open: boolean): boolean { const g = this.gates.get(id), o = this.room.objects.find((q) => q.props.id === id); if (!g || !o) return true; if (open) { g.open(); return true; } if (overlap(this.player.body.rect(6), o)) return false; g.close(); return true; }
+  private timedDoor(id: string, open: boolean): boolean { const g = this.gates.get(id), o = this.room.objects.find((q) => q.props.id === id); if (!g || !o) return true; if (run.has(id)) return true; if (open) { this.bellX = this.player.body.x; g.open(); return true; } if (this.room.objects.filter((q) => q.props.opens === id).length === 1 && Math.sign(this.player.body.x - g.x) !== Math.sign(this.bellX - g.x)) { run.set(id); bus.emit('toast', { text: 'The door stays open', sub: 'You were quick enough' }); this.save(); return true; } if (overlap(this.player.body.rect(6), o)) return false; g.close(); return true; }
   private orla() { const first = !run.has('met_orla'), freed = run.has('boss_guardian') && !run.has('orla_freed'), shop = () => ui.open('forge'); run.set('met_orla'); if (freed) run.set('orla_freed'); if (first) ui.dialogue(ORLA.first, shop); else if (freed) ui.dialogue(ORLA.after, shop); else shop(); }
   /** People of the later kingdoms: a first meeting, a favour, a craft, a confession. */
   private folk(who: string) {
@@ -198,7 +248,16 @@ export class GameplayScene extends Phaser.Scene {
     const ch = CHAINS.find((q) => q.flags.includes(id));
     if (ch) { const all = ch.flags.every((f) => run.has(f)); if (all) { run.set(ch.gate); const here = this.gates.get(ch.gate); if (here) { this.focusOn(here.x, here.y - 80, 1.9); this.after(0.7, () => here.open()); } } bus.emit('toast', all ? { text: ch.text, sub: ch.sub } : { text: ch.half, sub: 'One more remains' }); }
     else if (id.startsWith('lantern_')) { if (['lantern_lane', 'lantern_cellars', 'lantern_roofs'].every((l) => run.has(l))) { run.set('gate_chapel'); bus.emit('toast', { text: 'Three lanterns burn', sub: 'The chapel gate in Candle Square lets go' }); } }
-    else if (g) { run.set(String(o.props.opens)); this.focusOn(g.x, g.y - 80, 1.9); this.after(0.7, () => g.open()); } else if (run.has('brazier_burrow') && run.has('brazier_canopy')) { run.set('gate_stag'); bus.emit('toast', { text: 'Both fires burn', sub: 'Far off, the thorn gate lets go' }); } else bus.emit('toast', { text: 'A brazier wakes', sub: 'One more still sleeps' }); this.save();
+    else if (g) {
+      const want = this.room.objects.filter((q) => q.props.opens === o.props.opens && !q.props.time), left = want.filter((q) => !run.has(String(q.props.id))).length;
+      if (o.props.lid) { run.set(String(o.props.lid)); this.gates.get(String(o.props.lid))?.open(); }
+      if (left) bus.emit('toast', { text: o.type === 'brazier' ? 'A fire wakes' : 'Something heavy moves', sub: `${left} more in this place` }); else { this.openWay(String(o.props.opens)); bus.emit('toast', id === 'brazier_glade' ? { text: 'The thorns let go', sub: 'The road leads deeper into Whispering Woods' } : { text: 'The way is open' }); }
+    } else if (run.has('brazier_burrow') && run.has('brazier_canopy')) { run.set('gate_stag'); bus.emit('toast', { text: 'Both fires burn', sub: 'Far off, the thorn gate lets go' }); } else bus.emit('toast', { text: 'A brazier wakes', sub: 'One more still sleeps' }); this.save();
+  }
+  /** Reads out the hint, then shows the place it is talking about. */
+  private advise() {
+    const a = this.guide.take(); if (!a) return; ui.hint(false); this.player.motor.body.vx = 0;
+    ui.dialogue(a.lines.map((text) => ({ who: 'Hint', text })), () => { const l = a.look; if (!l || this.bossState === 'fight' || Math.hypot(l.x - this.player.body.x, l.y - this.player.body.y) < 200) return; this.focusOn(l.x, l.y, 2.6); this.after(1, () => { this.fx.ring(l.x, l.y - 20, 150, 0xffd890, 800); audio.play('relic', 0.35, 1.4); }); this.after(1.7, () => this.fx.ring(l.x, l.y - 20, 150, 0xffd890, 800)); });
   }
   private focusOn(x: number, y: number, ms: number) { this.player.frozen = true; this.focus = { x, y }; this.after(ms, () => { this.focus = null; this.player.frozen = false; }); }
   private startBoss() {
@@ -210,7 +269,7 @@ export class GameplayScene extends Phaser.Scene {
   private victory() {
     this.bossState = 'won'; const st = this.stage!, s = this.boss!, env = this.envOf(this.room.id); this.player.motor.env.wind = env?.phys?.wind ?? 0; if (run.data.trial) { this.trialNext(); return; }
     run.set(st.flag); if (st.ability) run.data.abilities[st.ability] = true; if (st.mat) run.data.mats[st.mat] = (run.data.mats[st.mat] ?? 0) + 5; this.glints.drop(s.body.x, s.body.y - 90, st.def.glints); bus.emit('boss:end', { id: st.def.id, won: true }); audio.play('victory'); this.player.frozen = true; this.light.ambient = THEMES[this.room.theme].ambient; this.back.tint(0xffffff);
-    this.after(1.3, () => ui.cards(st.vision, () => { this.player.frozen = false; for (const g of [st.west, st.east]) { run.set(g); this.gates.get(g)!.open(); } void audio.setMusic(st.after, 2500); if (env?.id === 'realm') { const at = this.room.objects.find((o) => o.type === 'keeper')!; this.props.push(new Sundial(this.asWorld, at.x, at.y, () => this.ending())); this.save(); this.ending(); return; } ui.dialogue([st.reward()], () => { bus.emit('toast', { text: 'Two skill points', sub: 'Spend them from the pause menu' }); this.save(); }); }));
+    this.after(1.3, () => ui.cards(st.vision, () => { this.player.frozen = false; for (const g of [st.west, st.east]) { run.set(g); this.gates.get(g)!.open(); } void audio.setMusic(st.after, 2500); if (env?.id === 'realm') { const at = this.room.objects.find((o) => o.type === 'keeper')!; this.props.push(new Sundial(this.asWorld, at.x, at.y, () => this.ending())); this.save(); this.ending(); return; } ui.dialogue([st.reward()], () => { bus.emit('toast', { text: 'Two skill points', sub: 'Spend them from the pause menu' }); this.save(); this.areaDone(() => undefined); }); }));
   }
   /** Trial of Keepers: half your wounds close, one draught returns, and the next door opens. */
   private trialNext() {
@@ -218,8 +277,8 @@ export class GameplayScene extends Phaser.Scene {
     if (i >= ARENAS.length) { this.player.frozen = true; this.after(1.6, () => { ui.hud(false); ui.trialEnd(i, ARENAS.length, d.playtime, best); }); return; }
     const frac = d.hp / run.maxHp; trialRun(d.mode, i, d); d.hp = Math.min(run.maxHp, run.maxHp * frac + run.maxHp * 0.5); d.energy = run.maxEnergy; d.flasks = Math.min(d.maxFlasks, d.flasks + 1); this.after(1.6, () => this.leave({ room: ARENAS[i], exit: 'west' }));
   }
-  private died() { const T = run.data.trial; if (T) { void audio.setMusic('', 1200); const best = Save.recordTrial(run.data.mode, T.i, run.data.playtime); this.after(1.5, () => { audio.play('defeat'); ui.hud(false); ui.trialEnd(T.i, ARENAS.length, run.data.playtime, best); }); return; } if (run.data.mods.includes('iron')) Save.erase(run.data.slot); void audio.setMusic('', 1200); bus.emit('boss:end', { id: this.stage?.def.id ?? '', won: false }); run.data.deaths++; if (run.data.mode === 'hard') run.data.glints = Math.floor(run.data.glints / 2); this.after(1.5, () => { audio.play('defeat'); ui.hud(false); ui.open('over'); }); }
-  save(exact = false) { if (run.data.trial) return true; const d = run.data, p = this.player.body; if (!this.player.alive) return true; d.room = this.room.id; if (exact || (p.grounded && this.bossState !== 'fight')) { d.x = p.x; d.y = p.y; } const ok = Save.write(d); if (ok) bus.emit('save:done', {}); return ok; }
+  private died() { const sid = Object.entries(STAGES).find(([, v]) => v === this.stage)?.[0]; if (sid && this.bossState === 'fight') Guide.losses[sid] = (Guide.losses[sid] ?? 0) + 1;  const T = run.data.trial; if (T) { void audio.setMusic('', 1200); const best = Save.recordTrial(run.data.mode, T.i, run.data.playtime); this.after(1.5, () => { audio.play('defeat'); ui.hud(false); ui.trialEnd(T.i, ARENAS.length, run.data.playtime, best); }); return; } if (run.data.mods.includes('iron')) Save.erase(run.data.slot); void audio.setMusic('', 1200); bus.emit('boss:end', { id: this.stage?.def.id ?? '', won: false }); run.data.deaths++; if (run.data.mode === 'hard') run.data.glints = Math.floor(run.data.glints / 2); this.after(1.5, () => { audio.play('defeat'); ui.hud(false); ui.open('over'); }); }
+  save(exact = false) { if (run.data.trial) return true; const d = run.data, p = this.player.body; if (!this.player.alive) return true; d.room = this.room.id; if (exact || (p.grounded && !p.ride && !this.sealed && this.bossState !== 'fight')) { d.x = p.x; d.y = p.y; } const ok = Save.write(d); if (ok) bus.emit('save:done', {}); return ok; }
   respawn() { const c = run.data.checkpoint, d = run.data; d.hp = run.maxHp; d.energy = run.maxEnergy; d.flasks = run.refill; this.scene.restart({ room: c.room, x: c.x || undefined, y: c.y || undefined, wake: true } satisfies Arrival); }
   travel(id: string) { for (const r of Object.values(ROOMS)) { const o = r.objects.find((q) => q.type === 'shrine' && q.props.id === id); if (o) { this.leave({ room: r.id, x: o.x - 46, y: o.y, wake: true }); run.data.checkpoint = { room: r.id, x: o.x - 46, y: o.y }; } } }
   private leave(a: Arrival) { if (this.leaving) return; this.leaving = true; this.player.frozen = true; this.cameras.main.fadeOut(260, 3, 5, 10); this.after(0.28, () => this.scene.restart(a)); }
@@ -227,7 +286,7 @@ export class GameplayScene extends Phaser.Scene {
   // Frame
   update(_t: number, ms: number) {
     const dt = Math.min(0.05, ms / 1000); this.input2.poll(dt); if (this.manual) return;
-    if (!ui.blocking) { this.hotkeys(); this.acc += dt; let n = 0; while (this.acc >= STEP && n++ < 8) { this.acc -= STEP; this.tick(STEP); } if (n >= 8) this.acc = 0; run.data.playtime += dt; }
+    if (!ui.blocking) { this.hotkeys(); this.acc += dt; let n = 0; while (this.acc >= STEP && n++ < 8) { this.acc -= STEP; this.tick(STEP); } if (n >= 8) this.acc = 0; run.data.playtime += dt; const R = this.room.region; run.data.areas[R] = (run.data.areas[R] ?? 0) + dt; }
     this.draw(ui.blocking ? 0 : dt, dt);
   }
   private hotkeys() { const i = this.input2; if (!this.player.alive || this.player.frozen) { i.take('pause'); i.take('inventory'); i.take('map'); return; } const go = (v: 'pause' | 'satchel' | 'map') => { run.data.x = this.player.body.x; run.data.y = this.player.body.y; audio.play('ui'); ui.open(v); }; if (i.take('pause')) go('pause'); else if (i.take('inventory')) go('satchel'); else if (i.take('map')) go('map'); }
@@ -240,6 +299,7 @@ export class GameplayScene extends Phaser.Scene {
     if (['burrow', 'canopy'].includes(this.room.id) && !run.has(`brute_${this.room.id}`) && this.foes.some((f) => f instanceof BrambleBrute && !f.alive)) { run.set(`brute_${this.room.id}`); const it = this.room.id === 'burrow' ? 'barkmail' : 'thornweave'; this.after(1.2, () => this.gain(it)); } this.foes = this.foes.filter((f) => { const gone = f !== this.boss && !f.alive && 'dieT' in f && (f as unknown as { dieT: number }).dieT > 2; if (gone) f.destroy(); return !gone; });
     const inWater = this.grid.atPx(b.x, b.y - 14) === Cell.Water; if (inWater !== this.wet) { this.wet = inWater; this.air.splash(b.x, b.y - 14, 200 + Math.abs(b.vy) * 0.5); }
     if (p.frozen || !p.alive) return;
+    this.guide.step(dt); ui.hint(this.guide.active); if (this.input2.take('hint')) this.advise();
     this.near = null; let bd = 1e9; for (const q of this.props) { if (!q.use || !q.prompt?.()) continue; const dx = Math.abs(q.x - b.x), dy = Math.abs(q.y - b.y); if (dx < (q.reach ?? 60) && dy < 70 && dx < bd) { bd = dx; this.near = q; } }
     if (this.input2.take('interact') && this.near && b.grounded && !p.act) { b.vx = 0; this.near.use!(); return; }
     if (this.bossState === 'wait' && b.x > 9 * TILE) this.startBoss();
@@ -254,7 +314,7 @@ export class GameplayScene extends Phaser.Scene {
     for (const t of this.tufts) { if (Math.abs(t.x - c.scrollX - VIEW_W / 2) > VIEW_W * 0.6) { t.im.setVisible(false); continue; } const d = b.x - t.x, push = Math.abs(d) < 34 && Math.abs(b.y - t.im.y) < 40 ? clamp(b.vx / 320, -1, 1) * 0.55 : 0; t.bend = damp(t.bend, push, push ? 18 : 5, real); t.im.setVisible(true).setRotation(t.bend + Math.sin(this.time2 * 1.7 + t.x * 0.02) * 0.05 + this.air.wind * 0.0007); }
     this.light.render(real); ui.refresh(); this.prompts(); this.fogT -= real; if (this.fogT <= 0) { this.fogT = 0.25; this.explore(); } this.autoSaveT += dt; if (this.autoSaveT > 60 && b.grounded && this.bossState !== 'fight') { this.autoSaveT = 0; this.save(); }
   }
-  private prompts() { const b = this.player.body; if (this.player.frozen || ui.blocking || !this.player.alive) { ui.prompt(null); return; } if (this.near) { ui.prompt(`${ui.kbd('interact')} ${this.near.prompt!()}`); return; } const h = this.hints.find((o) => Math.abs(o.x - b.x) < 175 && Math.abs(o.y - b.y) < 170 && (o.props.id !== 'flame' || run.data.abilities.flame)); ui.prompt(h ? HINTS[String(h.props.id)](ui.kbd) : null); }
+  private prompts() { const b = this.player.body; if (this.player.frozen || ui.blocking || !this.player.alive) { ui.prompt(null); return; } if (this.near) { ui.prompt(`${ui.kbd('interact')} ${this.near.prompt!()}`); return; } const h = this.hints.find((o) => Math.abs(o.x - b.x) < 175 && Math.abs(o.y - b.y) < 170 && (o.props.id !== 'flame' || run.data.abilities.flame) && (o.props.id !== 'ember' || !run.data.abilities.flame)); ui.prompt(h ? HINTS[String(h.props.id)](ui.kbd) : null); }
   private explore() { const e = (run.data.explored[this.room.id] ??= []), b = this.player.body, x = b.x / TILE, y = b.y / TILE - 1; for (let j = -6; j <= 6; j += 6) for (let i = -12; i <= 12; i += 6) { const cx = x + i, cy = y + j; if (cx < 0 || cy < 0 || cx >= this.room.w || cy >= this.room.h) continue; const k = fogKey(cx, cy); if (!e.includes(k)) e.push(k); } }
   private camera(dt: number, snap = false) {
     const p = this.player, b = p.body, W = this.room.w * TILE, H = this.room.h * TILE, c = this.cam; c.look = damp(c.look, p.facing * 90 + clamp(b.vx * 0.16, -80, 80), 2.6, dt);

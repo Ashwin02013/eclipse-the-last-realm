@@ -23,6 +23,8 @@ const PIECES: Record<string, Piece> = {
   boss: { bpm: 138, bars: 8, chords: [[-12, 0, 3, 7], [-12, 0, 3, 7], [-16, -4, 0, 3], [-17, -5, -1, 2], [-12, 0, 3, 7], [-9, 3, 7, 10], [-16, -4, 0, 8], [-17, -5, 2, 11]], melody: [12, null, null, 15, 14, null, 12, null, null, null, 7, null, 12, 14, 15, null, 20, null, 19, null, 15, null, 14, null, 14, null, 11, null, 7, null, null, null], pluck: 0.4, pad: 0.35, bass: 0.6, drums: 1, lead: 'strings', bright: 1700 },
   boss2: { bpm: 152, bars: 8, chords: [[-12, 0, 3, 7], [-11, 1, 5, 8], [-12, 0, 3, 7], [-14, -2, 1, 5], [-16, -4, 0, 3], [-11, 1, 5, 8], [-17, -5, -1, 2], [-17, -5, 2, 11]], melody: [19, null, 15, null, 12, null, 15, 19, 20, null, 17, null, 13, null, null, null, 24, null, 22, 20, 19, null, 15, null, 17, null, 14, null, 11, null, 14, null], pluck: 0.5, pad: 0.4, bass: 0.7, drums: 2, lead: 'strings', bright: 2400 },
 };
+PIECES.champion = { ...PIECES.boss, bpm: 132, chords: PIECES.boss.chords.map((c) => c.map((n) => n - 5)), melody: [7, null, 7, 10, null, 7, null, 14, 15, null, 14, null, 10, null, null, null, 7, null, 7, 10, null, 7, null, 17, 15, null, 14, 10, 6, null, null, null], lead: 'strings', drums: 2, bass: 0.75 };
+PIECES.ambush = { ...PIECES.clearing, bpm: 118, bars: 4, melody: [null, null, 12, null, null, 13, null, null, 12, null, null, 6, null, null, 7, null], drums: 1, bass: 0.7, pluck: 0.35, pad: 0.4, bright: 1100 };
 for (const k of ['devourer', 'sentinel', 'warden']) PIECES[`${k}2`] = { ...PIECES[k], bpm: PIECES[k].bpm + 16, drums: 2, bright: PIECES[k].bright * 1.35 };
 const SCALES = [[0, 2, 3, 5, 7, 8, 10], [0, 1, 3, 5, 7, 8, 10], [0, 2, 3, 5, 7, 9, 10]];
 /** Composes a place or its keeper from three numbers, the same way every time. */

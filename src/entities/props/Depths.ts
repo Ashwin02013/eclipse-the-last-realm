@@ -17,6 +17,7 @@ export function makeDepthsTextures(s: Phaser.Scene) {
   stone('gl_crystal', (g) => { for (const [x, a, l, w] of [[-20, -0.4, 60, 11], [18, 0.38, 70, 12], [0, 0, 112, 17], [-34, -0.75, 36, 8], [34, 0.75, 40, 8]]) { g.save(); g.translate(x * 0.6, 2); g.rotate(a); g.fillStyle = linear(g, -l, 0, [[0, '#f0ecff'], [0.4, '#a89cff'], [1, '#3a3a8a']]); poly(g, [-w, 0, -w * 0.9, -l * 0.78, 0, -l, w * 0.9, -l * 0.78, w, 0]); g.fill(); g.fillStyle = 'rgba(255,255,255,0.35)'; poly(g, [-w, 0, -w * 0.9, -l * 0.78, 0, -l, -w * 0.15, 0]); g.fill(); g.restore(); } });
   stone('gl_seal', (g) => { g.fillStyle = linear(g, -110, 0, [[0, '#a8a894'], [1, '#42443e']]); poly(g, [-34, 4, -28, -96, -14, -112, 14, -112, 28, -96, 34, 4]); g.fill(); g.strokeStyle = '#fff0b0'; g.lineWidth = 3; g.beginPath(); g.arc(0, -62, 19, 0, 7); g.moveTo(0, -90); g.lineTo(0, -34); g.moveTo(-24, -62); g.lineTo(24, -62); g.stroke(); });
   stone('gl_sigil', (g) => { g.strokeStyle = '#e8a0ff'; g.lineWidth = 4; g.beginPath(); g.arc(0, -62, 34, 0, 7); g.stroke(); g.lineWidth = 2; g.beginPath(); g.arc(0, -62, 24, 0.4, 5.6); g.stroke(); g.fillStyle = '#12061c'; blob(g, 0, -62, 18); g.fillStyle = '#ffd0ff'; blob(g, 7, -69, 4); g.fillStyle = '#2a1840'; poly(g, [-12, 4, -5, -26, 5, -26, 12, 4]); g.fill(); });
+  stone('gl_lever', (g) => { g.fillStyle = linear(g, -40, 0, [[0, '#7a7484'], [1, '#2a2630']]); poly(g, [-30, 4, -22, -34, 22, -34, 30, 4]); g.fill(); g.strokeStyle = '#c8a060'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, -30); g.lineTo(-24, -96); g.stroke(); g.fillStyle = '#ffd890'; blob(g, -25, -100, 9); g.fillStyle = '#18141e'; blob(g, 0, -32, 8); });
   stone('gl_bell', (g) => { g.fillStyle = linear(g, -90, 0, [[0, '#8c8c78'], [1, '#33352f']]); g.fillRect(-26, -88, 7, 92); g.fillRect(19, -88, 7, 92); g.fillRect(-32, -96, 64, 9); g.fillStyle = '#d8b468'; g.beginPath(); g.moveTo(-5, -84); g.quadraticCurveTo(-13, -70, -15, -48); g.lineTo(15, -48); g.quadraticCurveTo(13, -70, 5, -84); g.fill(); blob(g, 0, -45, 4); });
 }
 
@@ -27,7 +28,7 @@ export class Cap implements Prop {
   destroy() { this.im.destroy(); this.w.light.remove(this.L); }
 }
 
-const GLOW: Record<string, number> = { crystal: 0xa8a0ff, seal: 0xffe8a0, sigil: 0xe890ff, bell: 0xffd890 };
+const GLOW: Record<string, number> = { crystal: 0xa8a0ff, seal: 0xffe8a0, sigil: 0xe890ff, lever: 0xffc070, bell: 0xffd890 };
 /** Struck by anything. Permanent ones feed a quest; timed ones hold a door open for a while. */
 export class Glyph extends Target {
   readonly solidTarget = true; lit: boolean; private im; private g; private L: Light; private t = rnd(0, 5); private left = 0; private tint: number; private tick = 0;

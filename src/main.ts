@@ -5,7 +5,7 @@ import '@fontsource/marcellus/latin-400.css';
 import '@fontsource/alegreya-sans/latin-400.css';
 import '@fontsource/alegreya-sans/latin-500.css';
 import './ui/style.css';
-import { VIEW_H, VIEW_W, type ModeId } from './core/GameConfig';
+import { TILE, VIEW_H, VIEW_W, type ModeId } from './core/GameConfig';
 import type { World } from './core/World';
 import { BrambleBrute } from './entities/enemies/BrambleBrute';
 import { Gloomwing } from './entities/enemies/Gloomwing';
@@ -57,9 +57,13 @@ ui.hooks = {
 };
 new Touch(input, () => { const g = game.scene.isActive('game') ? play() : null; return !!g?.player?.alive && !g.player.frozen; });
 addEventListener('beforeunload', () => { if (game.scene.isActive('game') && play().player?.alive && !run.data.trial) Save.write(run.data); });
+/** Browsers let the screen sleep unless asked, and forget the request whenever the page is hidden. */
+let awake: WakeLockSentinel | null = null;
+const stayAwake = () => { if (document.hidden || (awake && !awake.released) || !('wakeLock' in navigator)) return; navigator.wakeLock.request('screen').then((l) => { awake = l; }).catch(() => undefined); };
+stayAwake(); for (const n of ['pointerdown', 'keydown', 'visibilitychange']) document.addEventListener(n, stayAwake);
 document.addEventListener('visibilitychange', () => {
   // Phones close background apps without warning, so save first and stop the sound.
   if (document.hidden) { if (game.scene.isActive('game')) play().save(); void Howler.ctx?.suspend(); } else void Howler.ctx?.resume();
   if (document.hidden && game.scene.isActive('game') && !ui.blocking && play().player.alive && !play().player.frozen) ui.open('pause'); });
 const duel = (kind: string, w: World, x: number, y: number) => new { hollow: HollowSoldier, thornling: Thornling, gloomwing: Gloomwing, brute: BrambleBrute, shade: Shade, archer: HollowArcher, mourner: Mourner }[kind]!(w, x, y);
-if (location.hash === '#test') Object.assign(window, { eclipse: { game, run, ui, input, play, Save, enter, duel, arenas: ARENAS, trialAt: (m: ModeId, i: number) => { run.data = trialRun(m, 0); for (let k = 1; k <= i; k++) trialRun(m, k, run.data); run.data.hp = run.maxHp; enter({ room: ARENAS[i], exit: 'west' }); }, rooms: () => Object.keys(ROOMS), firstExit: (r: string) => String(ROOMS[r].objects.find((o) => o.type === 'exit')!.props.id) } });
+if (location.hash === '#test') Object.assign(window, { eclipse: { game, run, ui, input, play, Save, enter, duel, arenas: ARENAS, objects: (r: string) => ROOMS[r].objects, exits: (r: string) => ROOMS[r].objects.filter((o) => o.type === 'exit').map((o) => ({ ...o.props, x: o.x / TILE, y: o.y / TILE, w: o.w / TILE, h: o.h / TILE })), barriers: () => Object.values(ROOMS).flatMap((r) => r.objects.filter((o) => ['gate', 'wall', 'bars'].includes(o.type)).map((o) => [r.id, String(o.props.id), o.type])), trialAt: (m: ModeId, i: number) => { run.data = trialRun(m, 0); for (let k = 1; k <= i; k++) trialRun(m, k, run.data); run.data.hp = run.maxHp; enter({ room: ARENAS[i], exit: 'west' }); }, rooms: () => Object.keys(ROOMS), firstExit: (r: string) => String(ROOMS[r].objects.find((o) => o.type === 'exit')!.props.id) } });

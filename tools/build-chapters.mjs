@@ -1,5 +1,5 @@
-// Authors Chapters 2 to 5. Every environment is four rooms: a way in, a heart with a shrine,
-// a side wing holding the second glyph, and an arena. Ground is written as a string of segments.
+// Authors Chapters 2 to 5. Every environment is six rooms: a way in, a second road with a puzzle (wing-data.mjs), a heart with a shrine,
+// a side wing holding the second glyph, a last stretch held by a champion (wing-data.mjs), and an arena. Ground is written as a string of segments.
 //   8       flat, 8 tiles           u3.10  raised ground: 3 high, 10 wide     t4.7  tower: 4 wide, 7 high
 //   p6      hazard pit              v10    pit with blinking bridges          c9    pit with crumbling bridges
 //   w8      water                   h10.6  house                              l6.4  ledge 6 wide, 4 up (over flat)
@@ -8,51 +8,9 @@
 //   @kind[:id]  place on the last segment      ^kind[:id]  place on the last ledge
 import { writeFileSync } from 'node:fs';
 import { Room, E, S } from './room.mjs';
+import { floorAt, lay, rand, roof, width, wing } from './wings.mjs';
+import { WINGS } from './wing-data.mjs';
 
-const rand = (seed) => () => { seed = (seed * 16807 + 11) % 2147483647; return seed / 2147483647; };
-const width = (spec) => spec.split(/\s+/).filter((t) => t && !'@^'.includes(t[0])).reduce((n, t) => n + (t[0] === 'u' ? Number(t.split('.')[1]) : parseInt(t.replace(/^[a-z]/, ''), 10)), 0);
-
-function lay(r, spec, G, e, cave) {
-  let x = 0, cx = 0, top = G, ledge = null, veil = 0;
-  for (const t of spec.trim().split(/\s+/)) {
-    if (t[0] === '@' || t[0] === '^') {
-      const [kind, id = ''] = t.slice(1).split(':'), [px, py] = t[0] === '^' && ledge ? ledge : [cx, top];
-      if (kind === 'g1' || kind === 'g2') r.put('glyph', px, py, { id: `${e}_${kind}`, look: 'sigil' });
-      else if (kind === 'chest') r.put('chest', px, py, { id: `chest_${e}_${id || 'main'}`, item: id && id !== 'vessel' ? id : id === 'vessel' ? 'vessel' : `item_${e}` });
-      else if (kind === 'cache') r.put('cache', px, py, { id: `cache_${e}_${x}`, glint: 60 });
-      else if (kind === 'lore') r.put('lore', px, py, { id: `${e}_lore${id || 1}` });
-      else if (kind === 'folk') r.put('folk', px, py, { who: id });
-      else if (kind === 'hint') r.put('hint', px, py, { id });
-      else if (kind === 'portal') r.put('portal', px, py, { id });
-      else if (kind === 'shrine') r.put('shrine', px, py, { id: `shrine_${e}` });
-      else if (kind === 'lamp') r.put('lamp', px, py, { id: `lamp_${e}_${x}` });
-      else r.put(kind, px, py);
-      continue;
-    }
-    const k = /[a-z]/.test(t[0]) ? t[0] : '', [n, h = 0] = t.replace(/^[a-z]/, '').split('.').map(Number);
-    let N = n, H = h; if (k === 'u') { N = h; H = n; } // uH.N
-    cx = x + Math.floor(N / 2); top = G; ledge = null; const pit = () => { r.carve(x, G, N, 3); r.thorns(x, G + 2, N); };
-    if (k === 'u') { r.solid(x, G - H, N, H); top = G - H; }
-    if (k === 't') { r.solid(x, G - H, N, H); top = G - H; r.carve(x - 1, Math.max(1, top - 5), N + 2, top - Math.max(1, top - 5)); r.carve(x - 1, top, 1, H).carve(x + N, top, 1, H); }
-    if (k === 'h') { r.house(x, G, N, H, (x + H) % 3); ledge = [cx, G - H]; }
-    if (k === 'l') { r.plat(x, G - H, N); ledge = [cx, G - H]; }
-    if (k === 'p') { pit(); if (N >= 6) r.plat(cx - 1, G - 2, 2); top = G - 2; }
-    if (k === 'v') { pit(); r.zone('veil', x + 1, G - 1, 3, 1, { phase: veil++ % 2 }); if (N >= 9) r.zone('veil', x + N - 4, G - 1, 3, 1, { phase: veil++ % 2 }); top = G - 3; }
-    if (k === 'c') { pit(); for (let q = x + 1; q + 2 <= x + N; q += 4) r.zone('crumble', q, G - 1, 2, 1, {}); top = G - 3; }
-    if (k === 'w') { r.carve(x, G, N, 2); r.water(x, G, N, 2); top = G; }
-    if (k === 'g') r.put('vent', cx, G);
-    if (k === 'k') r.put('cap', cx, G);
-    if (k === 'b') r.zone('blight', x + 1, G - 4, N - 2, 4, {});
-    if (k === 'i') for (let q = x + 1; q < x + N; q += 3) r.put('icicle', q, cave ? G - 12 : G - 11);
-    if (k === 's') { r.carve(x, G, N, r.h - G); r.plat(x, G, N); r.shaft = x; r.shaftW = N; r.shaftTop = G; }
-    x += N;
-  }
-  return x;
-}
-/** First row, looking up from below the ground line, with open air above it. */
-function floorAt(r, x) { let y = r.shaftTop; while (r.c[(y - 1) * r.w + x] === S) y--; return y; }
-/** Uneven roof so a cave never reads as a corridor. */
-function roof(r, G, high, seed) { const q = rand(seed); for (let x = 3; x < r.w - 6;) { const w = 3 + Math.floor(q() * 7), d = Math.floor(q() * 4); if (d) r.solid(x, G - high, Math.min(w, r.w - 4 - x), d); x += w + 1 + Math.floor(q() * 5); } }
 
 const made = [];
 function build(ch, e, name, o, prev, next) {
@@ -60,9 +18,11 @@ function build(ch, e, name, o, prev, next) {
   // a: the way in
   const ga = 22, wa = width(o.a), A = new Room(`${e}_a`, wa, 32, cave ? S : E, P(o.titles[0], 0, 0));
   if (cave) { A.carve(0, ga - 13, wa, 13); roof(A, ga, 13, seed); } else A.solid(0, ga, wa, 10).solid(0, 0, 3, ga - 5);
-  lay(A, o.a, ga, e, cave); A.zone('exit', 0, ga - 5, 1, 5, { id: 'west', to: prev, at: 'east' }).zone('exit', wa - 1, ga - 5, 1, 5, { id: 'east', to: `${e}_b`, at: 'west' });
+  lay(A, o.a, ga, e, cave); A.zone('exit', 0, ga - 5, 1, 5, { id: 'west', to: prev, at: 'east' }).zone('exit', wa - 1, ga - 5, 1, 5, { id: 'east', to: `${e}_e`, at: 'west' });
+  // e: a second road, with something to work out
+  const Q = WINGS[e], glint = 40 + ch * 20, we = wing(`${e}_e`, { ...Q.e, glint }, P(Q.e.title, 0, 0), [`${e}_a`, 'east'], [`${e}_b`, 'west']), xe = wa, ye = ga - we.west, xb = wa + we.W, gy = ye + we.east; Object.assign(we.room.props, { mapX: xe, mapY: ye });
   // b: the heart
-  const deep = o.b.includes(' s'), wb = Math.max(width(o.b), 62), hb = deep ? 34 : 50, gb = deep ? 24 : 42, by = ga - gb, B = new Room(`${e}_b`, wb, hb, cave || o.indoor ? S : E, P(o.titles[1], wa, by));
+  const deep = o.b.includes(' s'), wb = Math.max(width(o.b), 62), hb = deep ? 34 : 50, gb = deep ? 24 : 42, by = gy - gb, B = new Room(`${e}_b`, wb, hb, cave || o.indoor ? S : E, P(o.titles[1], xb, by));
   if (cave || o.indoor) B.carve(0, deep ? 8 : 4, wb, gb - (deep ? 8 : 4)); else B.solid(0, gb, wb, hb - gb).solid(0, 0, 3, gb - 5);
   if (cave && deep) roof(B, gb, 16, seed + 5); lay(B, o.b, gb, e, cave);
   B.solid(wb - 12, deep ? 0 : gb - 16, 12, deep ? gb - 5 : 11).carve(wb - 12, gb - 5, 12, 5);
@@ -72,18 +32,20 @@ function build(ch, e, name, o, prev, next) {
     // Walk the last steps across to the ledge.
     for (let sx = Math.min(x, wb - 20); sx < wb - 19; sx += 8) B.plat(sx, 11, 5); B.solid(wb - 14, 10, 14, 3).zone('exit', wb - 1, 5, 1, 5, { id: 'high', to: `${e}_c`, at: 'west' });
   } else B.zone('exit', B.shaft, hb - 1, B.shaftW, 1, { id: 'low', to: `${e}_c`, at: 'top', sx: B.shaft - 3, sy: floorAt(B, B.shaft - 3) });
-  B.zone('gate', wb - 9, gb - 5, 1, 5, { id: `${e}_gate` }).zone('exit', 0, gb - 5, 1, 5, { id: 'west', to: `${e}_a`, at: 'east' }).zone('exit', wb - 1, gb - 5, 1, 5, { id: 'east', to: `${e}_d`, at: 'west' });
+  B.zone('gate', wb - 9, gb - 5, 1, 5, { id: `${e}_gate` }).zone('exit', 0, gb - 5, 1, 5, { id: 'west', to: `${e}_e`, at: 'east' }).zone('exit', wb - 1, gb - 5, 1, 5, { id: 'east', to: `${e}_f`, at: 'west' });
   // c: the side wing
-  const under = deep || cave || o.indoor, cspec = deep ? `9 6 6 ${o.c}` : `8 ${o.c}`, wc = width(cspec), gc = 22, C = new Room(`${e}_c`, wc, 32, under ? S : E, P(o.titles[2], deep ? wa + B.shaft - 9 : wa + wb, deep ? by + hb : by + 10 - gc));
+  const under = deep || cave || o.indoor, cspec = deep ? `9 6 6 ${o.c}` : `8 ${o.c}`, wc = width(cspec), gc = 22, C = new Room(`${e}_c`, wc, 32, under ? S : E, P(o.titles[2], deep ? xb + B.shaft - 9 : xb + wb, deep ? by + hb : by + 10 - gc));
   if (under) { C.carve(deep ? 3 : 0, gc - 12, wc - (deep ? 6 : 3), 12); roof(C, gc, 12, seed + 3); } else C.solid(0, gc, wc, 10).solid(0, 0, 3, gc - 5).solid(wc - 3, 0, 3, gc);
   if (deep) { C.carve(9, 0, 5, gc); for (let y = gc - 3; y > 1; y -= 3) C.plat(9, y, 5); } lay(C, cspec, gc, e, under);
   if (deep) C.zone('exit', 9, 0, 5, 1, { id: 'top', to: `${e}_b`, at: 'low', sx: 17, sy: gc }); else C.zone('exit', 0, gc - 5, 1, 5, { id: 'west', to: `${e}_b`, at: 'high' });
+  // f: the last stretch, held by a champion
+  const wf = wing(`${e}_f`, { ...Q.f, glint }, P(Q.f.title, 0, 0), [`${e}_b`, 'east'], [`${e}_d`, 'west']), xf = xb + wb, yf = by + gb - wf.west; Object.assign(wf.room.props, { mapX: xf, mapY: yf });
   // d: the arena
-  const D = new Room(`${e}_d`, 38, 22, cave || o.indoor ? S : E, P(o.titles[3], wa + wb, by + gb - 18)); if (cave || o.indoor) D.carve(3, 1, 32, 17).carve(0, 13, 3, 5).carve(35, 13, 3, 5); else D.solid(0, 18, 38, 4).solid(0, 0, 3, 13).solid(35, 0, 3, 13);
+  const D = new Room(`${e}_d`, 38, 22, cave || o.indoor ? S : E, P(o.titles[3], xf + wf.W, yf + wf.east - 18)); if (cave || o.indoor) D.carve(3, 1, 32, 17).carve(0, 13, 3, 5).carve(35, 13, 3, 5); else D.solid(0, 18, 38, 4).solid(0, 0, 3, 13).solid(35, 0, 3, 13);
   if (o.arena?.includes('ledges')) D.plat(8, 14, 5).plat(25, 14, 5); if (o.arena?.includes('high')) D.plat(16, 11, 6); if (o.arena?.includes('bells')) D.put('bell', 10, 14).put('bell', 27, 14); if (o.arena?.includes('vents')) D.put('vent', 9, 18).put('vent', 28, 18); if (o.arena?.includes('caps')) D.put('cap', 7, 18).put('cap', 30, 18);
-  D.zone('gate', 2, 13, 1, 5, { id: `gate_arena_${e}_w`, open: true }).zone('gate', 35, 13, 1, 5, { id: `gate_arena_${e}_e` }).put('keeper', 25, 18, { boss: e }).zone('exit', 0, 13, 1, 5, { id: 'west', to: `${e}_b`, at: 'east' });
+  D.zone('gate', 2, 13, 1, 5, { id: `gate_arena_${e}_w`, open: true }).zone('gate', 35, 13, 1, 5, { id: `gate_arena_${e}_e` }).put('keeper', 25, 18, { boss: e }).zone('exit', 0, 13, 1, 5, { id: 'west', to: `${e}_f`, at: 'east' });
   if (next) D.zone('exit', 37, 13, 1, 5, { id: 'east', to: `${next}_a`, at: 'west' });
-  for (const r of [A, B, C, D]) { r.write(); made.push([dir, r.id]); }
+  for (const r of [A, we.room, B, C, wf.room, D]) { r.write(); made.push([dir, r.id]); }
 }
 
 const REALM = [

@@ -28,6 +28,10 @@ export abstract class Enemy<S extends string> implements Foe {
     const c = Math.max(0, chapter - 1), t = trait ? TRAIT[trait] : null; this.trait = trait; this.chapter = chapter;
     this.def = { ...this.def, damage: this.def.damage * (1 + c * 0.38) * (t?.dmg ?? 1), xp: Math.round(this.def.xp * (1 + c * 0.7)), glints: Math.round(this.def.glints * (1 + c * 0.45)) }; this.maxHp = this.hp = Math.round(this.maxHp * (1 + c * 0.48) * (t?.hp ?? 1)); if (trait === 'gild') this.armour = Math.min(this.armour, 0.78); return this;
   }
+  /** Set for a named foe that holds a room by itself. */
+  title = ''; /** Ground it may not leave, while a ring is shut. */ pen: Rect | null = null; private calm = true; private onHalf: (() => void) | null = null;
+  /** Makes one of its kind the strongest of them: harder, steadier, and it calls for help when it is half beaten. */
+  crown(name: string, onHalf: () => void): this { const big = this.def.poise > 100; this.title = name; this.onHalf = onHalf; this.maxHp = this.hp = Math.round(this.maxHp * (big ? 1.9 : ['hollow', 'knight'].includes(this.kind) ? 2.4 : 2.9) * (this.chapter === 1 ? 0.75 : 1)); this.def = { ...this.def, damage: this.def.damage * 1.2, poise: this.def.poise * (big ? 1.2 : 1.8), sight: 2000, xp: this.def.xp * 4, glints: this.def.glints * 4 }; this.poise = this.def.poise; return this; }
   private chapter = 1; private blinkCd = 0;
   /** Openings make every hit a critical. */
   get open() { return this.stagger > 0 && this.exposed; }
@@ -75,11 +79,11 @@ export abstract class Enemy<S extends string> implements Foe {
     const heavy = this.def.poise > 100;
     if (this.poise <= 0) { this.poise = this.def.poise; this.stagger = heavy ? 2.2 : 0.45; this.exposed = heavy; this.onStagger(); this.body.vx = h.dir * h.knock * (heavy ? 0.3 : 1); if (h.lift) this.body.vy = -h.lift; if (heavy) { fx.ring(this.body.x, this.body.cy, 130, 0xffd080); audio.play('parry', 0.5, 0.7); } }
     else { if (!heavy) this.body.vx += h.dir * h.knock * 0.35; if (this.stagger <= 0) this.onTouched(false); }
-    if (this.trait === 'void' && this.alive && this.stagger <= 0 && this.gravity && this.t > this.blinkCd && Math.random() < 0.3) { const nx = this.p.body.x - h.dir * rnd(110, 190); if (!this.w.grid.solidPx(nx, this.body.y - 30) && this.w.grid.solidPx(nx, this.body.y + 6)) { this.blinkCd = this.t + 3; this.w.fx.burst('soul', this.body.x, this.body.cy, 12, 0xc070ff); this.body.x = nx; this.w.fx.burst('soul', nx, this.body.cy, 12, 0xc070ff); audio.play('dash', 0.4, 1.5); } }
+    if (this.trait === 'void' && this.alive && this.stagger <= 0 && this.gravity && this.t > this.blinkCd && Math.random() < 0.3) { const nx = this.p.body.x - h.dir * rnd(110, 190); if ((!this.pen || (nx > this.pen.x && nx < this.pen.x + this.pen.w)) && !this.w.grid.solidPx(nx, this.body.y - 30) && this.w.grid.solidPx(nx, this.body.y + 6)) { this.blinkCd = this.t + 3; this.w.fx.burst('soul', this.body.x, this.body.cy, 12, 0xc070ff); this.body.x = nx; this.w.fx.burst('soul', nx, this.body.cy, 12, 0xc070ff); audio.play('dash', 0.4, 1.5); } }
     if (!this.aware) { this.facing = -h.dir as 1 | -1; this.notice(); } this.aware = 4; this.lastSeen = { x: this.p.body.x, y: this.p.body.y }; return 'hit';
   }
   protected damage(n: number, crit = false, color = '#fff3d8') {
-    this.hp -= n; if (this.w.scene.registry.get('numbers') !== false) this.w.fx.number(this.body.x, this.body.y - this.body.h - 12, String(Math.round(n)), crit ? '#ffc04a' : color, crit); if (this.hp <= 0) this.die();
+    this.hp -= n; if (this.title) { bus.emit('boss:hp', { ratio: Math.max(0, this.hp / this.maxHp) }); if (this.calm && this.hp > 0 && this.hp < this.maxHp * 0.5) { this.calm = false; audio.play('roar', 0.8, 1.1); this.w.fx.shake(10); this.w.fx.ring(this.body.x, this.body.cy, 320, 0xff7080, 600); this.poise = this.def.poise; this.onHalf?.(); } } if (this.w.scene.registry.get('numbers') !== false) this.w.fx.number(this.body.x, this.body.y - this.body.h - 12, String(Math.round(n)), crit ? '#ffc04a' : color, crit); if (this.hp <= 0) this.die();
   }
   protected onStagger() { /* species react in their own poses */ }
   onParried() { this.exposed = true; this.stagger = this.def.poise > 100 ? 2.4 : 1.5; this.poise = this.def.poise; this.onStagger(); this.body.vx = -this.facing * 160; }
@@ -98,12 +102,14 @@ export abstract class Enemy<S extends string> implements Foe {
     this.aware = this.sees() ? 4 : Math.max(0, this.aware - dt);
     if (this.stagger > 0) { this.stagger -= dt; this.body.vx = approach(this.body.vx, 0, 700 * dt); } else this.think(dt);
     if (this.gravity) this.body.vy = Math.min(this.body.vy + this.gravity * dt, 1000); this.body.move(this.w.grid, dt);
+    if (this.pen) { const q = this.pen, b = this.body; b.x = Math.max(q.x + 24, Math.min(q.x + q.w - 24, b.x)); if (b.y > q.y + q.h + 30 || b.y < q.y - 330) { b.y = q.y + q.h - 2; b.vy = 0; } }
   }
   protected abstract think(dt: number): void;
   protected abstract draw(dt: number): void;
   render(dt: number) {
     this.draw(dt); if (this.trait && this.alive && this.hurtRects().length) { const c = TRAIT[this.trait].color; this.w.fx.light.flash(this.body.x, this.body.cy, this.body.h * 1.7, c, 0.55); if (Math.random() < 0.16) this.w.fx.burst(this.trait === 'gild' ? 'spark' : 'ember', this.body.x + rnd(-0.5, 0.5) * this.body.w, this.body.y - rnd(0, 1) * this.body.h, 1, c); } this.bar.clear(); const b = this.body; this.mark.setPosition(b.x, b.y - b.h - 30);
-    if (this.alive && this.showBar > 0 && this.hp < this.maxHp) { const w = Math.max(44, b.w * 1.1), x = b.x - w / 2, y = b.y - b.h - 20; this.bar.fillStyle(0x06080e, 0.85).fillRect(x - 1, y - 1, w + 2, 6).fillStyle(0xd86bd0, 1).fillRect(x, y, (w * Math.max(0, this.hp)) / this.maxHp, 4); }
+    if (this.title && this.alive) { this.w.fx.light.flash(b.x, b.cy, b.h * 2.2, 0xffd070, 0.7); this.bar.lineStyle(2, 0xffd070, 0.7).strokeEllipse(b.x, b.y - 2, b.w * 1.7, 12); for (let i = 0; i < 3; i++) this.bar.fillStyle(0xffd070, 1).fillTriangle(b.x - 14 + i * 14 - 5, b.y - b.h - 22, b.x - 14 + i * 14 + 5, b.y - b.h - 22, b.x - 14 + i * 14, b.y - b.h - 34 - (i === 1 ? 6 : 0)); }
+    if (this.alive && !this.title && this.showBar > 0 && this.hp < this.maxHp) { const w = Math.max(44, b.w * 1.1), x = b.x - w / 2, y = b.y - b.h - 20; this.bar.fillStyle(0x06080e, 0.85).fillRect(x - 1, y - 1, w + 2, 6).fillStyle(0xd86bd0, 1).fillRect(x, y, (w * Math.max(0, this.hp)) / this.maxHp, 4); }
   }
   destroy() { this.bar.destroy(); this.mark.destroy(); }
 }

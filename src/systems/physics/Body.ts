@@ -1,6 +1,6 @@
 import { TILE } from '../../core/GameConfig';
 import type { Rect } from '../../utils/math';
-import { Cell, type Grid } from './Grid';
+import { Cell, type Grid, type Mover } from './Grid';
 
 const EPS = 0.01;
 
@@ -9,6 +9,8 @@ export class Body {
   vx = 0; vy = 0;
   grounded = false; hitWall: -1 | 0 | 1 = 0; hitCeil = false; onOneWay = false;
   dropping = false;
+  /** The moving platform underfoot, and where it was when last touched. */
+  ride: Mover | null = null; private rideX = 0;
   constructor(public x: number, public y: number, public w: number, public h: number) {}
 
   rect(pad = 0): Rect { return { x: this.x - this.w / 2 - pad, y: this.y - this.h - pad, w: this.w + pad * 2, h: this.h + pad * 2 }; }
@@ -25,6 +27,7 @@ export class Body {
   move(grid: Grid, dt: number): void {
     const half = this.w / 2;
     this.hitWall = 0; this.hitCeil = false;
+    if (this.ride) { const m = this.ride; this.ride = null; if (this.vy >= 0 && !this.dropping) { const d = m.x - this.rideX; this.x += d; if (d && this.columnSolid(grid, this.x + Math.sign(d) * (half - EPS))) this.x -= d; this.y = m.y; } }
     const dx = this.vx * dt;
     if (dx !== 0) {
       this.x += dx;
@@ -50,6 +53,7 @@ export class Body {
         else if (c === Cell.OneWay && !this.dropping && prev <= top + 1) oneWay = true;
       }
       if (solid || oneWay) { this.y = top; this.vy = 0; this.grounded = true; this.onOneWay = !solid; }
+      else if (!this.dropping) for (const m of grid.movers) if (Math.abs(this.x - m.x) < m.w / 2 + half - 4 && prev <= Math.max(m.y, m.py) + 3 && this.y >= m.y - EPS) { this.y = m.y; this.vy = 0; this.grounded = true; this.onOneWay = true; this.ride = m; this.rideX = m.x; break; }
     } else {
       const cy = Math.floor((this.y - this.h) / TILE);
       for (let cx = l; cx <= r; cx++) if (grid.at(cx, cy) === Cell.Solid) {

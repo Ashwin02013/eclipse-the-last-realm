@@ -25,6 +25,16 @@ import causeway from '../../worlds/chapter1/causeway.json';
 import threshold from '../../worlds/chapter1/threshold.json';
 import spire from '../../worlds/chapter1/spire.json';
 import gatehouse from '../../worlds/chapter1/gatehouse.json';
+import brook from '../../worlds/chapter1/brook.json';
+import stand from '../../worlds/chapter1/stand.json';
+import mill from '../../worlds/chapter1/mill.json';
+import crypt from '../../worlds/chapter1/crypt.json';
+import seam from '../../worlds/chapter1/seam.json';
+import gullet from '../../worlds/chapter1/gullet.json';
+import weigh from '../../worlds/chapter1/weigh.json';
+import approach from '../../worlds/chapter1/approach.json';
+import moorings from '../../worlds/chapter1/moorings.json';
+import nave from '../../worlds/chapter1/nave.json';
 
 interface TiledProp { name: string; value: string | number | boolean }
 interface TiledObject { type: string; x: number; y: number; width: number; height: number; properties?: TiledProp[] }
@@ -49,7 +59,7 @@ export function parseTiled(m: TiledMap): RoomDef {
   };
 }
 export const ROOMS: Record<string, RoomDef> = Object.fromEntries(
-  [glade, rootway, burrow, canopy, clearing, moonwell, lane, square, cellars, roofs, chapel, throat, gallery, nest, maw, court, atrium, archive, cistern, sanctum, causeway, threshold, spire, gatehouse, ...CHAPTER_MAPS].map((m) => parseTiled(m as unknown as TiledMap)).map((r) => [r.id, r]),
+  [glade, brook, rootway, burrow, canopy, stand, clearing, moonwell, lane, mill, square, cellars, roofs, crypt, chapel, throat, seam, gallery, nest, gullet, maw, court, weigh, atrium, archive, cistern, approach, sanctum, causeway, moorings, threshold, spire, nave, gatehouse, ...CHAPTER_MAPS].map((m) => parseTiled(m as unknown as TiledMap)).map((r) => [r.id, r]),
 );
 export const makeGrid = (r: RoomDef) => new Grid(r.w, r.h, r.cells.slice());
 
