@@ -44,7 +44,7 @@ export class Shots {
     if (s.foe && this.tint !== null && kind !== 'pool' && kind !== 'echo') { p.im.setTint(this.tint); p.glow.setTint(this.tint); }
     this.live.push(s); return s;
   }
-  arrow(x: number, y: number, dir: number, hit: Shot['hit'], strong: boolean) { this.make(strong ? 'pierce' : 'arrow', 'sh_arrow', x, y, { vx: dir * (strong ? 1500 : 1080), vy: strong ? 0 : -20, foe: false, hit, w: 40, h: 10, life: 1.4 }); }
+  arrow(x: number, y: number, dir: number, hit: Shot['hit'], strong: boolean, up = 0) { const v = strong ? 1500 : 1080; this.make(strong ? 'pierce' : 'arrow', 'sh_arrow', x, y, { vx: dir * v * Math.cos(up), vy: -v * Math.sin(up) - (strong || up ? 0 : 20), foe: false, hit, w: 40, h: 10, life: 1.4 }); }
   flame(x: number, y: number, dir: number, hit: Shot['hit']) { this.make('flame', 'sh_flame', x, y, { vx: dir * 740, foe: false, hit, w: 34, h: 26, life: 1.1 }); }
   spit(x: number, y: number, vx: number, vy: number, dmg: number, source?: Foe) { this.make('spit', 'sh_spit', x, y, { vx, vy, dmg, w: 16, h: 16, life: 3, source }); }
   wave(x: number, y: number, dir: number, speed: number, dmg: number, life = 1.6) { this.make('wave', 'sh_wave', x, y, { vx: dir * speed, dmg, w: 34, h: 52, life }).im.setOrigin(0.5, 1).setFlipX(dir < 0); }
@@ -53,7 +53,7 @@ export class Shots {
   echo(x: number, y: number, dir: number, delay: number, dmg: number, speed: number) { this.make('echo', 'stag_echo', x, y, { delay, dmg, vx: dir * speed, w: 150, h: 92, life: 2.6 }).im.setOrigin(0.5, 1).setScale(1).setFlipX(dir < 0).setVisible(false); }
 
   /** Seeking wisp from the staff. `big` bursts on contact. */
-  orb(x: number, y: number, dir: number, hit: Shot['hit'], big: boolean) { this.make(big ? 'nova' : 'orb', 'sh_orb', x, y, { vx: dir * (big ? 430 : 560), vy: big ? 0 : rnd(-90, 30), foe: false, hit, w: big ? 44 : 20, h: big ? 44 : 20, life: big ? 1.5 : 0.95 }); }
+  orb(x: number, y: number, dir: number, hit: Shot['hit'], big: boolean, lift?: number) { this.make(big ? 'nova' : 'orb', 'sh_orb', x, y, { vx: dir * (big ? 430 : 560), vy: lift ?? (big ? 0 : rnd(-90, 30)), foe: false, hit, w: big ? 44 : 20, h: big ? 44 : 20, life: big ? 1.5 : 0.95 }); }
   /** Friendly shockwave that passes through foes. */
   quake(x: number, y: number, dir: number, hit: Shot['hit'], life = 0.55) { this.make('quake', 'sh_quake', x, y, { vx: dir * 620, foe: false, hit, w: 40, h: 60, life }).im.setOrigin(0.5, 1).setFlipX(dir < 0); }
   icicle(x: number, y: number, groundY: number, dmg: number) { void groundY; this.make('shard', 'sh_shard', x, y, { dmg, vy: 720, w: 18, h: 44, life: 1.6 }).im.setTint(0xc0f0ff); }

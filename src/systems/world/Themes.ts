@@ -1,12 +1,16 @@
 import { ENVS } from '../../data/realm';
+import { LOOKS, type Look } from './Ground';
 
 export interface Theme {
+  /** Set below from the ground table. */
+  look: Look; id: string;
   sky: [number, string][]; far: string; mid: string; near: string; haze: string;
   soil: string; deep: string; edge: string; moss: string; mossLit: string; trunk: string;
   ambient: number; fog: number; fogAlpha: number; cave: boolean; eclipse: { x: number; y: number; r: number } | null;
   weather: 'leaves' | 'storm' | 'spores' | 'ash' | 'motes' | 'drizzle' | 'embers' | 'snow' | 'blizzard'; town?: boolean; style?: string; hazard?: 'lava' | 'ice' | 'bog' | 'void'; rays: number; plant: string; ambience: 'forest' | 'rain' | 'cave' | 'wind';
 }
-export const THEMES: Record<string, Theme> = {
+type Raw = Omit<Theme, 'look' | 'id'>;
+const RAW: Record<string, Raw> = {
   woods: {
     sky: [[0, '#07131f'], [0.4, '#123a45'], [0.72, '#2f7a74'], [1, '#8fc9a4']],
     far: '#2e6e6c', mid: '#174548', near: '#0c2a30', haze: '143,201,170',
@@ -102,5 +106,6 @@ const mix = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => Math
 /** Chapters 2 to 5 take their palettes from the environment data. */
 for (const e of ENVS) {
   const [s0, s1, s2, s3] = e.sky, [soil, moss, lit, plant] = e.ground;
-  THEMES[e.id] = { sky: [[0, s0], [0.4, s1], [0.75, s2], [1, s3]], far: mix(s1, s2, 0.55), mid: mix(s0, s1, 0.75), near: mix(s0, s1, 0.28), haze: e.haze, soil, deep: mix(s0, '#000000', 0.55), edge: mix(soil, s3, 0.35), moss, mossLit: lit, trunk: mix(s0, s1, 0.4), ambient: e.ambient, fog: parseInt(mix(s2, s3, 0.6).slice(1), 16), fogAlpha: e.style === 'swamp' ? 0.18 : 0.12, cave: !!e.cave, eclipse: e.eclipse ? { x: e.eclipse[0], y: e.eclipse[1], r: e.eclipse[2] } : null, weather: e.weather as Theme['weather'], town: e.style === 'town', style: e.style, hazard: e.hazard, rays: e.eclipse ? 0.08 : 0, plant, ambience: e.cave ? 'cave' : e.weather === 'storm' ? 'rain' : 'wind' };
+  RAW[e.id] = { sky: [[0, s0], [0.4, s1], [0.75, s2], [1, s3]], far: mix(s1, s2, 0.55), mid: mix(s0, s1, 0.75), near: mix(s0, s1, 0.28), haze: e.haze, soil, deep: mix(s0, '#000000', 0.55), edge: mix(soil, s3, 0.35), moss, mossLit: lit, trunk: mix(s0, s1, 0.4), ambient: e.ambient, fog: parseInt(mix(s2, s3, 0.6).slice(1), 16), fogAlpha: e.style === 'swamp' ? 0.18 : 0.12, cave: !!e.cave, eclipse: e.eclipse ? { x: e.eclipse[0], y: e.eclipse[1], r: e.eclipse[2] } : null, weather: e.weather as Theme['weather'], town: e.style === 'town', style: e.style, hazard: e.hazard, rays: e.eclipse ? 0.08 : 0, plant, ambience: e.cave ? 'cave' : e.weather === 'storm' ? 'rain' : 'wind' };
 }
+export const THEMES = Object.fromEntries(Object.entries(RAW).map(([id, t]) => [id, { ...t, id, look: LOOKS[id] ?? LOOKS.woods }])) as Record<string, Theme>;

@@ -40,6 +40,10 @@ Phaser 3.90 (WebGL), TypeScript, Vite, Howler. `npm install`, then `npm run dev`
 One build in `dist/` serves every platform.
 - `public/`: icons, web app manifest and offline worker for the installable web version.
 - `src/ui/Touch.ts`: thumb controls. They appear on the first touch and leave when a key, mouse or gamepad is used.
+- `src/systems/world/Ground.ts`: what each place is made of. `LOOKS` gives every theme a rock, an edge and a ground cover.
+- `src/systems/world/Landmarks.ts`: one shape on the horizon per place, and the light along edges.
+- `src/utils/canvas.ts`: `refine()` outlines and lights every figure once, when its picture is first made.
+- `Backdrop` keeps the pictures of the last place, so rooms of the same area share them.
 - `src/entities/props/Works.ts`: platforms, traps, chimes, keys, rings. A platform joins `grid.movers`, and `Body` carries whoever stands on it.
 - `src/systems/world/Areas.ts`: area order, progress and what a door still waits for.
 - `tools/wings.mjs`, `tools/wing-data.mjs`: the larger rooms, written as lines of segments. An object with `opens` and `main` belongs to the door `<room>_door`.

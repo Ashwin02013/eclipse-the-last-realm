@@ -7,6 +7,16 @@ export interface Strike {
   /** Hits again this many times across the active window. */
   multi?: number; stop: number; shake: number;
 }
+/** Blows for a foe that is already helpless. One to a weapon. */
+export const FINISH: Record<string, Strike> = {
+  sword: { swing: 'thrust', dur: 0.62, on: 0.34, off: 0.6, mult: 4.2, box: [-20, -90, 180, 90], knock: 520, poise: 0, lunge: 520, stop: 0.16, shake: 11 },
+  greatsword: { swing: 'down', dur: 0.86, on: 0.5, off: 0.66, mult: 3.4, box: [-20, -140, 200, 150], knock: 300, poise: 0, lunge: 160, stop: 0.22, shake: 18 },
+  spear: { swing: 'thrust', dur: 0.7, on: 0.3, off: 0.62, mult: 4, box: [-20, -90, 220, 90], knock: 640, poise: 0, lunge: 760, stop: 0.16, shake: 12 },
+  twins: { swing: 'flurry', dur: 0.78, on: 0.14, off: 0.84, multi: 6, mult: 1.05, box: [-20, -100, 150, 104], knock: 60, poise: 0, lunge: 300, stop: 0.04, shake: 5 },
+};
+/** The sword's answer to a blow it has just stopped. */
+export const RIPOSTE: Strike = { swing: 'thrust', dur: 0.36, on: 0.2, off: 0.6, mult: 2.3, box: [0, -80, 158, 54], knock: 420, poise: 60, lunge: 640, stop: 0.1, shake: 8 };
+export const TRAIL: Record<string, number> = { sword: 0xffe0b0, greatsword: 0xa8e8b8, spear: 0xa8d4ff, twins: 0xffa868, bow: 0xe8ffd0, staff: 0x90ffd8 };
 export interface WeaponDef {
   id: string; chain: Strike[]; charged: Strike; air: Strike; plunge: Strike; chargeTime: number; chainWindow: number;
   length: number; guardBreak: boolean; ranged?: boolean;

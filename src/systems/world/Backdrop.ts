@@ -2,11 +2,10 @@ import Phaser from 'phaser';
 import { DEPTH, VIEW_H, VIEW_W } from '../../core/GameConfig';
 import { clamp, seeded } from '../../utils/math';
 import { blob, linear, makeCanvas, radial, soften, type Ctx } from '../../utils/canvas';
+import { hasLandmark, landmark, rimmed } from './Landmarks';
 import type { Theme } from './Themes';
 
 const W = 2048, H = 1024;
-
-function add(scene: Phaser.Scene, key: string, c: HTMLCanvasElement) { if (scene.textures.exists(key)) scene.textures.remove(key); scene.textures.addCanvas(key, c); }
 
 function tree(g: Ctx, r: () => number, x: number, w: number, base: number, top: number, leafy: number) {
   const bend = (r() - 0.5) * w * 2.6;
@@ -109,7 +108,7 @@ function layer(theme: Theme, seed: number, color: string, depth: 0 | 1 | 2): HTM
   g.globalCompositeOperation = 'source-atop';
   g.fillStyle = linear(g, H * 0.35, H, [[0, `rgba(${theme.haze},0)`], [1, `rgba(${theme.haze},${[0.6, 0.34, 0.15][depth]})`]]); g.fillRect(0, 0, W, H);
   g.fillStyle = linear(g, 0, H * 0.5, [[0, `rgba(4,8,14,${0.2 + depth * 0.2})`], [1, 'rgba(4,8,14,0)']]); g.fillRect(0, 0, W, H);
-  return soften(c, [4, 2, 1][depth]);
+  return soften(rimmed(c, `rgb(${theme.haze})`, [2, 3, 4][depth], [0.35, 0.5, 0.42][depth]), [4, 2, 1][depth]);
 }
 
 /** Tree line, sky and eclipse behind a room. Everything scrolls at its own rate. */
@@ -118,17 +117,20 @@ export class Backdrop {
   private objs: Phaser.GameObjects.GameObject[] = [];
   private rays: Phaser.GameObjects.Image[] = [];
   corona: Phaser.GameObjects.Image | null = null;
-  private keys: string[] = [];
+  private mark: Phaser.GameObjects.Image | null = null; private markX = 0;
   private t = 0; private cx = 0; private cy = 0;
 
-  constructor(private scene: Phaser.Scene, private theme: Theme, id: string) {
-    const k = (n: string) => { const s = `bd_${id}_${n}`; this.keys.push(s); return s; };
+  /** Pictures of the place last seen are kept, so walking between its rooms does not draw them again. */
+  private static kept = { theme: '', keys: [] as string[] };
+  constructor(scene: Phaser.Scene, private theme: Theme, room: string) {
+    const id = theme.id, K = Backdrop.kept, again = K.theme === id && K.keys.every((q) => scene.textures.exists(q)); if (!again) { K.keys.forEach((q) => scene.textures.exists(q) && scene.textures.remove(q)); K.theme = id; K.keys = []; } void room;
+    const k = (n: string) => { const s = `bd_${id}_${n}`; if (!K.keys.includes(s)) K.keys.push(s); return s; }, add = (sc: Phaser.Scene, key: string, c: () => HTMLCanvasElement) => { if (!sc.textures.exists(key)) sc.textures.addCanvas(key, c()); };
     const [sky, g] = makeCanvas(640, 512);
     g.fillStyle = linear(g, 0, 512, theme.sky); g.fillRect(0, 0, 640, 512);
     const r = seeded(id.length * 77);
     if (!theme.cave) for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${r() * 0.5})`; blob(g, r() * 640, r() * 210, r() * 0.9 + 0.2); }
     for (let i = 0; i < 26; i++) { const y = 120 + r() * 330; g.save(); g.translate(r() * 640, y); g.scale(5, 0.7); radial(g, 0, 0, 26 + r() * 26, [[0, `rgba(${theme.haze},0.09)`], [1, `rgba(${theme.haze},0)`]]); g.restore(); }
-    add(scene, k('sky'), sky);
+    add(scene, k('sky'), () => sky);
     this.objs.push(scene.add.image(0, 0, k('sky')).setOrigin(0).setDisplaySize(VIEW_W, VIEW_H).setScrollFactor(0).setDepth(DEPTH.backdrop));
 
     if (theme.eclipse) {
@@ -137,15 +139,16 @@ export class Backdrop {
       radial(q, 512, 512, 512, [[0, 'rgba(255,226,170,1)'], [0.165, 'rgba(255,224,165,1)'], [0.2, 'rgba(255,196,125,0.6)'], [0.28, 'rgba(250,160,95,0.34)'], [0.45, 'rgba(240,130,80,0.13)'], [0.7, 'rgba(230,110,80,0.04)'], [1, 'rgba(230,120,80,0)']]);
       q.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 70; i++) { const a = r() * 6.28, l = 130 + r() * r() * 330; q.save(); q.translate(512, 512); q.rotate(a); const gr = q.createLinearGradient(80, 0, l, 0); gr.addColorStop(0, 'rgba(255,200,130,0.2)'); gr.addColorStop(1, 'rgba(255,180,110,0)'); q.fillStyle = gr; q.beginPath(); q.moveTo(70, -7); q.lineTo(l, 0); q.lineTo(70, 7); q.fill(); q.restore(); }
-      add(scene, k('corona'), soften(cc, 4));
+      add(scene, k('corona'), () => soften(cc, 4));
       const [d, dq] = makeCanvas(512, 512); dq.fillStyle = '#05060c'; blob(dq, 256, 256, 180); dq.strokeStyle = 'rgba(255,236,200,0.95)'; dq.lineWidth = 3; dq.beginPath(); dq.arc(256, 256, 180, -2.5, -0.4); dq.stroke();
       dq.fillStyle = '#fff3d6'; blob(dq, 256 + Math.cos(-0.9) * 178, 256 + Math.sin(-0.9) * 178, 9);
-      add(scene, k('disc'), d);
+      add(scene, k('disc'), () => d);
       this.corona = scene.add.image(x, y, k('corona')).setScale((R / 180) * 2.05).setScrollFactor(0).setDepth(DEPTH.backdrop + 1).setBlendMode('ADD');
       this.objs.push(this.corona, scene.add.image(x, y, k('disc')).setScale(R / 180).setScrollFactor(0).setDepth(DEPTH.backdrop + 2));
     }
+    if (hasLandmark(theme)) { add(scene, k('mark'), () => soften(rimmed(landmark(theme)!, `rgb(${theme.haze})`, 4, 0.6), 2)); const hide = theme.eclipse && theme.eclipse.x > 640; this.mark = scene.add.image(0, 0, k('mark')).setOrigin(0.5, 1).setScrollFactor(0).setDepth(DEPTH.backdrop + 11).setScale(0.62).setAlpha(theme.cave ? 0.75 : 0.95); this.markX = hide ? 400 : theme.eclipse ? 950 : 640; this.objs.push(this.mark); }
     ([[theme.far, 0.12, 0], [theme.mid, 0.3, 1], [theme.near, 0.55, 2]] as const).forEach(([col, f, d]) => {
-      add(scene, k(`l${d}`), layer(theme, id.length * 131 + d * 17 + 5, col, d));
+      add(scene, k(`l${d}`), () => layer(theme, id.length * 131 + d * 17 + 5, col, d));
       const s = scene.add.tileSprite(0, 0, VIEW_W, H, `bd_${id}_l${d}`).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.backdrop + 10 + d * 10);
       this.parts.push({ s, fx: f, fy: 0.35 + d * 0.32 }); this.objs.push(s);
     });
@@ -153,19 +156,20 @@ export class Backdrop {
       const [rc, q] = makeCanvas(256, 512), gr = q.createLinearGradient(0, 0, 0, 512);
       gr.addColorStop(0, 'rgba(255,236,190,0.9)'); gr.addColorStop(1, 'rgba(255,236,190,0)'); q.fillStyle = gr;
       q.beginPath(); q.moveTo(90, 0); q.lineTo(166, 0); q.lineTo(236, 512); q.lineTo(20, 512); q.fill();
-      add(scene, k('ray'), soften(rc, 16));
+      add(scene, k('ray'), () => soften(rc, 16));
       for (let i = 0; i < 4; i++) { const im = scene.add.image(0, -60, `bd_${id}_ray`).setOrigin(0.5, 0).setScrollFactor(0).setDepth(DEPTH.backdrop + 25 + (i % 2) * 8).setBlendMode('ADD').setScale(0.8 + (i % 3) * 0.5, 1.7).setRotation(0.32); this.rays.push(im); this.objs.push(im); }
     }
   }
   update(dt: number, camX: number, camY: number, maxY: number) {
     this.t += dt; this.cx = camX; this.cy = maxY > 0 ? clamp(camY / maxY, 0, 1) : 1;
     for (const p of this.parts) { p.s.tilePositionX = this.cx * p.fx; p.s.y = -(H - VIEW_H) * (this.cy * p.fy + (1 - p.fy)); }
+    if (this.mark) this.mark.setPosition(((((this.markX - this.cx * 0.07 + 500) % 2280) + 2280) % 2280) - 500, VIEW_H - 20 + (1 - this.cy) * 60);
     this.rays.forEach((r, i) => { r.x = ((((i * 435 - this.cx * 0.42) % 1740) + 1740) % 1740) - 230; r.alpha = this.theme.rays * (0.6 + 0.4 * Math.sin(this.t * 0.35 + i * 1.7)); });
     if (this.corona) { this.corona.rotation = this.t * 0.012; this.corona.alpha = 0.9 + 0.1 * Math.sin(this.t * 0.8); }
   }
   /** Title screen: thin the trees so the eclipse reads. */
   thin() { this.parts[2].s.setVisible(false); this.parts[1].s.setAlpha(0.78); }
   setLite(on: boolean) { this.rays.forEach((r) => r.setVisible(!on)); this.parts[0].s.setVisible(!on); }
-  tint(c: number) { this.parts.forEach((p) => p.s.setTint(c)); }
-  destroy() { this.objs.forEach((o) => o.destroy()); this.keys.forEach((k) => this.scene.textures.exists(k) && this.scene.textures.remove(k)); }
+  tint(c: number) { this.parts.forEach((p) => p.s.setTint(c)); this.mark?.setTint(c); }
+  destroy() { this.objs.forEach((o) => o.destroy()); }
 }

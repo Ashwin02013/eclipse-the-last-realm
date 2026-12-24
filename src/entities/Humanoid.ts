@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { blob, linear, paint, type Ctx } from '../utils/canvas';
+import { blob, linear, paint, refine, type Ctx } from '../utils/canvas';
 import { damp, lerp, smooth } from '../utils/math';
 
 const RAD = Math.PI / 180, SS = 3;
@@ -28,6 +28,8 @@ export interface Look {
   scale: number; thigh: number; shin: number; torso: number; upper: number; fore: number; limb: number;
   leg: string; legLit: string; arm: string; armLit: string; hand: string;
   drawTorso(g: Ctx): void; drawHead(g: Ctx): void; drawSkirt?(g: Ctx): void;
+  /** Painted over a finished limb: boots, bracers, plates. The joint is at 0, the far end at `len`. */
+  dress?: Partial<Record<'thigh' | 'shin' | 'upper' | 'fore', (g: Ctx, len: number) => void>>;
 }
 interface Part { im: Phaser.GameObjects.Image; k: string }
 
@@ -49,7 +51,9 @@ export class Humanoid {
         g.beginPath(); g.moveTo(-w0, 0); g.quadraticCurveTo(-w0 * 1.1, len * 0.4, -w1, len); g.lineTo(w1, len); g.quadraticCurveTo(w0 * 1.1, len * 0.4, w0, 0); g.arc(0, 0, w0, 0, Math.PI, true); g.fill(); blob(g, 0, len, w1);
         g.strokeStyle = lit; g.lineWidth = 1.5; g.globalAlpha = 0.85; g.beginPath(); g.moveTo(w0 * 0.75, 0); g.quadraticCurveTo(w0 * 0.85, len * 0.4, w1 * 0.7, len); g.stroke(); g.globalAlpha = 1;
         if (foot) { g.fillStyle = c; g.beginPath(); g.moveTo(-w1 - 1, len - 3); g.lineTo(-w1 - 1.5, len + 4); g.lineTo(w1 + 7, len + 4); g.quadraticCurveTo(w1 + 5, len - 1, w1, len - 4); g.fill(); }
+        g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(-12, -10, 12 - w0 * 0.25, len + 20); g.globalCompositeOperation = 'source-over';
         if (hand) { g.fillStyle = hand; blob(g, 0, len, w1 + 0.8); }
+        look.dress?.[key as 'thigh']?.(g, len);
       }, SS);
     const l = L.limb;
     limb('thigh', L.thigh, 5.2 * l, 4 * l, L.leg, L.legLit); limb('shin', L.shin, 4.2 * l, 2.9 * l, L.leg, L.legLit, true);
@@ -58,6 +62,7 @@ export class Humanoid {
     paint(scene, `${prefix}_head`, 80, 80, (g) => { g.translate(40, 50); L.drawHead(g); }, SS);
     if (L.drawSkirt) paint(scene, `${prefix}_skirt`, 80, 80, (g) => { g.translate(40, 12); L.drawSkirt!(g); }, SS);
 
+    for (const q of ['thigh', 'shin', 'upper', 'fore', 'torso', 'head', ...(L.drawSkirt ? ['skirt'] : [])]) refine(scene, `${prefix}_${q}`, SS);
     this.root = scene.add.container(0, 0).setDepth(depth);
     const mk = (k: string, tex: string, ox: number, oy: number) => { const im = scene.add.image(0, 0, tex).setOrigin(ox, oy).setScale(1 / SS); this.root.add(im); this.parts.push({ im, k }); return im; };
     const T = (n: string) => `${prefix}_${n}`;

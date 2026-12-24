@@ -41,7 +41,9 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 @media (prefers-reduced-motion:reduce) { .banner.on { animation-timing-function:linear; } .low .hp { animation:none; } }
 
 .paths { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; align-content:start; } .paths h3 { font-size:24px; color:var(--c); padding-bottom:12px; } .paths .node { display:block; width:100%; padding:14px 12px; margin-bottom:26px; font-size:19px; background:rgba(12,18,30,.85); border:1px solid rgba(255,255,255,.13); color:var(--dim); position:relative; } .node + .node::before { content:''; position:absolute; left:50%; top:-27px; height:26px; width:2px; background:rgba(255,255,255,.16); } .node.own::before { background:var(--c) !important; } .paths .node.can { color:var(--bone); border-color:var(--c); } .paths .node.own { color:#0a0e18; background:var(--c); border-color:var(--c); } .paths .node.sel { box-shadow:0 0 0 2px #fff; } .paths .node.sel:not(.own) { background:rgba(255,157,71,.2); }
-.cols.tree { grid-template-columns:1fr 330px; gap:32px; }
+.cols.tree { grid-template-columns:1fr 352px; gap:26px; }
+/* The film of what a skill does: 16:9, from edge to edge of the panel. */
+.film { margin:16px -26px -24px; aspect-ratio:528/296; background:#0a1a1e; overflow:hidden; } .film img { display:block; width:100%; height:100%; }
 
 .kit { flex-wrap:wrap-reverse; justify-content:flex-end; max-width:326px; row-gap:10px; }
 

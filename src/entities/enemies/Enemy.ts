@@ -34,6 +34,10 @@ export abstract class Enemy<S extends string> implements Foe {
   crown(name: string, onHalf: () => void): this { const big = this.def.poise > 100; this.title = name; this.onHalf = onHalf; this.maxHp = this.hp = Math.round(this.maxHp * (big ? 1.9 : ['hollow', 'knight'].includes(this.kind) ? 2.4 : 2.9) * (this.chapter === 1 ? 0.75 : 1)); this.def = { ...this.def, damage: this.def.damage * 1.2, poise: this.def.poise * (big ? 1.2 : 1.8), sight: 2000, xp: this.def.xp * 4, glints: this.def.glints * 4 }; this.poise = this.def.poise; return this; }
   private chapter = 1; private blinkCd = 0;
   /** Openings make every hit a critical. */
+  /** A finishing blow closes the opening it came through. */
+  spend() { this.exposed = false; }
+  /** How far a blow has knocked the figure off its spot. Only the picture moves. */
+  private jolt = 0; private joltT = 0;
   get open() { return this.stagger > 0 && this.exposed; }
   /** True after a parry, or when a giant's poise breaks. An ordinary flinch is not an opening. */
   private exposed = false;
@@ -72,7 +76,7 @@ export abstract class Enemy<S extends string> implements Foe {
       if (!h.guardBreak) { audio.play('block', 0.9); fx.burst('spark', h.x, h.y, 8, 0xd8c8b0, -h.dir); this.body.vx = h.dir * 90; this.poise -= h.poise * 0.35; this.onTouched(true); return 'blocked'; }
       fx.number(this.body.x, this.body.y - this.body.h - 26, 'Guard broken', '#ffd080'); audio.play('wall', 0.6); this.poise = 0;
     }
-    this.damage(Math.max(1, Math.round(h.dmg * (this.stagger > 0 ? 1 : this.armour))), h.crit); this.flashT = 0.08;
+    this.damage(Math.max(1, Math.round(h.dmg * (this.stagger > 0 ? 1 : this.armour))), h.crit); this.flashT = 0.08; this.jolt = h.dir * Math.min(15, 4 + h.poise * 0.22); this.joltT = 0;
     audio.play(h.crit ? 'crit' : h.poise > 40 ? 'hitHeavy' : 'hit'); fx.impact(h.x, h.y, h.dir, h.kind === 'flame' ? 0xff9a40 : 0xffe0b0, h.crit ? 5 : 2); fx.burst('blood', h.x, h.y, 6, 0xb45cff);
     this.poise -= h.poise;
     if (!this.alive) { this.body.vx = h.dir * h.knock; this.body.vy = -260; return 'hit'; }
@@ -107,7 +111,7 @@ export abstract class Enemy<S extends string> implements Foe {
   protected abstract think(dt: number): void;
   protected abstract draw(dt: number): void;
   render(dt: number) {
-    this.draw(dt); if (this.trait && this.alive && this.hurtRects().length) { const c = TRAIT[this.trait].color; this.w.fx.light.flash(this.body.x, this.body.cy, this.body.h * 1.7, c, 0.55); if (Math.random() < 0.16) this.w.fx.burst(this.trait === 'gild' ? 'spark' : 'ember', this.body.x + rnd(-0.5, 0.5) * this.body.w, this.body.y - rnd(0, 1) * this.body.h, 1, c); } this.bar.clear(); const b = this.body; this.mark.setPosition(b.x, b.y - b.h - 30);
+    this.joltT += dt; const jx = this.jolt * Math.exp(-this.joltT * 11) * Math.cos(this.joltT * 46); this.body.x += jx; this.draw(dt); this.body.x -= jx; if (this.exposed && this.stagger > 0 && this.alive) { const q = this.stagger * 9; this.w.fx.light.flash(this.body.x, this.body.cy, 150, 0xffe0a0, 0.6 + 0.3 * Math.sin(q)); if (Math.random() < 0.2) this.w.fx.burst('ember', this.body.x + rnd(-16, 16), this.body.y - this.body.h - 8, 1, 0xffe0a0); } if (this.trait && this.alive && this.hurtRects().length) { const c = TRAIT[this.trait].color; this.w.fx.light.flash(this.body.x, this.body.cy, this.body.h * 1.7, c, 0.55); if (Math.random() < 0.16) this.w.fx.burst(this.trait === 'gild' ? 'spark' : 'ember', this.body.x + rnd(-0.5, 0.5) * this.body.w, this.body.y - rnd(0, 1) * this.body.h, 1, c); } this.bar.clear(); const b = this.body; this.mark.setPosition(b.x, b.y - b.h - 30);
     if (this.title && this.alive) { this.w.fx.light.flash(b.x, b.cy, b.h * 2.2, 0xffd070, 0.7); this.bar.lineStyle(2, 0xffd070, 0.7).strokeEllipse(b.x, b.y - 2, b.w * 1.7, 12); for (let i = 0; i < 3; i++) this.bar.fillStyle(0xffd070, 1).fillTriangle(b.x - 14 + i * 14 - 5, b.y - b.h - 22, b.x - 14 + i * 14 + 5, b.y - b.h - 22, b.x - 14 + i * 14, b.y - b.h - 34 - (i === 1 ? 6 : 0)); }
     if (this.alive && !this.title && this.showBar > 0 && this.hp < this.maxHp) { const w = Math.max(44, b.w * 1.1), x = b.x - w / 2, y = b.y - b.h - 20; this.bar.fillStyle(0x06080e, 0.85).fillRect(x - 1, y - 1, w + 2, 6).fillStyle(0xd86bd0, 1).fillRect(x, y, (w * Math.max(0, this.hp)) / this.maxHp, 4); }
   }

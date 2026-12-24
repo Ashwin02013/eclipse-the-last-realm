@@ -10,12 +10,12 @@ export const STAT_NAMES: Record<keyof Stats, [name: string, percent: boolean]> =
 export interface ItemDef extends Stats { id: string; name: string; kind: Slot | 'vessel'; rarity: Rarity; text: string; damage?: number; pace?: string }
 const def = (id: string, name: string, kind: ItemDef['kind'], rarity: Rarity, text: string, o: Partial<ItemDef> = {}): ItemDef => ({ id, name, kind, rarity, text, ...o });
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries([
-  def('sword', 'Ashbrand', 'weapon', 'common', 'The blade you woke beside. Its edge is still warm. Three-strike chain; hold to charge a rising cut.', { damage: 12, pace: 'Fast' }),
-  def('greatsword', 'Oathcleaver', 'weapon', 'rare', 'Carried by the root-wardens of the first kingdom. Heavy blows break guards and stagger the strong. Charge to split the earth.', { damage: 27, pace: 'Slow' }),
-  def('bow', 'Willowsong', 'weapon', 'rare', 'Strung with stag hair. Loose quickly, or hold to send a piercing shaft.', { damage: 10, pace: 'Ranged' }),
-  def('spear', 'Steeplethorn', 'weapon', 'rare', 'The iron tip of the village steeple, on an ash pole. Outreaches everything. Charge to lunge straight through a line of foes.', { damage: 14, pace: 'Steady' }),
-  def('twins', 'Wick and Tallow', 'weapon', 'rare', 'Two lamp-trimming knives, never sold apart. A four-cut chain; charge for a flurry that keeps biting.', { damage: 8, pace: 'Very fast' }),
-  def('staff', "Sexton's Crook", 'weapon', 'relic', 'It called the dead home, gently. Throws seeking wisps. A charged cast spends 14 energy on a wisp that bursts.', { damage: 9, pace: 'Ranged magic' }),
+  def('sword', 'Ashbrand', 'weapon', 'common', 'The blade you woke beside. Its edge is still warm. Three-strike chain; hold to charge a rising cut. Block a blow, then strike at once to answer it with a riposte.', { damage: 12, pace: 'Fast' }),
+  def('greatsword', 'Oathcleaver', 'weapon', 'rare', 'Carried by the root-wardens of the first kingdom. Heavy blows break guards and stagger the strong. Charge to split the earth. Nothing small can stop a swing once it has begun.', { damage: 27, pace: 'Slow' }),
+  def('bow', 'Willowsong', 'weapon', 'rare', 'Strung with stag hair. Loose quickly, or hold to send a piercing shaft. Let go the moment it glows for a perfect shot. Up and down aim.', { damage: 10, pace: 'Ranged' }),
+  def('spear', 'Steeplethorn', 'weapon', 'rare', 'The iron tip of the village steeple, on an ash pole. Outreaches everything. Charge to lunge straight through a line of foes. The last hand of its reach cuts deepest.', { damage: 14, pace: 'Steady' }),
+  def('twins', 'Wick and Tallow', 'weapon', 'rare', 'Two lamp-trimming knives, never sold apart. A four-cut chain; charge for a flurry that keeps biting. Every hit makes the next one faster.', { damage: 8, pace: 'Very fast' }),
+  def('staff', "Sexton's Crook", 'weapon', 'relic', 'It called the dead home, gently. Throws seeking wisps; every third cast brings three. A charged cast spends 14 energy on a wisp that bursts.', { damage: 9, pace: 'Ranged magic' }),
   def('visor', "Warden's Visor", 'helm', 'common', 'Dented from the inside.', { guard: 0.05, hp: 10 }),
   def('hood', "Lamplighter's Hood", 'helm', 'rare', 'Waxed against the rain and singed at the brim.', { energy: 15, flame: 0.12 }),
   def('barkmail', 'Barkmail', 'armour', 'common', 'Pried from a Bramble Brute. It is still, very slowly, growing.', { guard: 0.1, hp: 15 }),

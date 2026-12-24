@@ -44,7 +44,7 @@ new Room('rootway', 110, 34, E, { title: 'Rootway Crossing', theme: 'woods', mus
   .plat(58, 24, 4).plat(60, 29, 2).plat(58, 27, 2)
   .solid(66, 22, 9, 3).plat(48, 20, 5).plat(29, 19, 5).plat(37, 16, 4)
   .solid(93, 7, 17, 12)
-  .plat(82, 19, 6).plat(89, 15, 4).plat(83, 11, 5)
+  .plat(89, 21, 4).plat(82, 19, 8).plat(87, 15, 6).plat(82, 11, 8)
   .thorns(78, 23, 3).solid(78, 24, 3, 1)
   .put('shrine', 12, 24, { id: 'shrine_rootway' }).put('wren', 18, 24)
   .put('hint', 56, 24, { id: 'drop' }).put('hint', 24, 24, { id: 'block' })

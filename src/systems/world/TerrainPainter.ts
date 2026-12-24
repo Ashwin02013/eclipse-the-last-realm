@@ -3,8 +3,11 @@ import { DEPTH, TILE } from '../../core/GameConfig';
 import { seeded } from '../../utils/math';
 import { blob, linear, makeCanvas, radial, type Ctx } from '../../utils/canvas';
 import { Cell, type Grid } from '../physics/Grid';
+import { paintCap, paintFlora, paintRock } from './Ground';
 import type { Theme } from './Themes';
 
+/** Ground that plants still grow on. */
+const LIVING = new Set(['grass', 'reed', 'coral', 'nerve']);
 const CHUNK = 1008; // 21 tiles
 
 /** Bakes a room's collision grid into painted terrain, chunk by chunk, so the grid never shows. */
@@ -64,24 +67,16 @@ export class Terrain {
     const [lm, q] = makeCanvas(tw + 4, tH + 4);
     for (let y = 0; y < tH + 4; y++) for (let x = 0; x < tw + 4; x++) {
       const gx = Math.min(grid.w - 1, Math.max(0, x0 + x - 2)), gy = Math.min(grid.h - 1, Math.max(0, y0 + y - 2));
-      const d = this.dist[gy * grid.w + gx]; q.globalAlpha = d <= 1 ? 1 : d === 2 ? 0.55 : d === 3 ? 0.24 : d === 4 ? 0.08 : 0; q.fillStyle = th.soil; q.fillRect(x, y, 1, 1);
+      const d = this.dist[gy * grid.w + gx]; q.globalAlpha = d <= 1 ? 1 : d === 2 ? 0.55 : d === 3 ? 0.3 : d === 4 ? 0.15 : d === 5 ? 0.07 : 0; q.fillStyle = th.soil; q.fillRect(x, y, 1, 1);
     }
     g.imageSmoothingQuality = 'high'; g.drawImage(lm, (x0 - 2) * TILE, (y0 - 2) * TILE, (tw + 4) * TILE, (tH + 4) * TILE);
     each(1, (x, y) => {
       if (!this.solid(x, y)) return;
-      const d = this.grid.at(x, y) === Cell.Solid && x >= 0 && y >= 0 && x < grid.w && y < grid.h ? this.dist[y * grid.w + x] : 9; if (d > 4) return;
+      const d = this.grid.at(x, y) === Cell.Solid && x >= 0 && y >= 0 && x < grid.w && y < grid.h ? this.dist[y * grid.w + x] : 9; if (d > 6) return;
       const X = x * TILE, Y = y * TILE, r = this.rand(x, y, 2);
-      for (let i = 0; i < 3; i++) { // embedded stones
-        const sx = X + r() * 48, sy = Y + r() * 48, s = 6 + r() * 13;
-        g.globalAlpha = 0.5 / d; g.fillStyle = th.deep; blob(g, sx, sy + 2, s, s * 0.7, r()); g.fillStyle = th.edge; g.globalAlpha = 0.32 / d; blob(g, sx, sy, s * 0.9, s * 0.58, r());
-      }
-      g.globalAlpha = 0.5 / d; g.strokeStyle = th.deep; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X + r() * 48, Y + r() * 48); g.lineTo(X + r() * 48, Y + r() * 48); g.lineTo(X + r() * 48, Y + r() * 48); g.stroke(); g.globalAlpha = 1;
+      paintRock(g, th.look.rock, X, Y, x, y, r, d, th);
       if (!this.solid(x - 1, y)) this.rim(g, X - 5, Y, 12, 48, th.edge, 0.5); if (!this.solid(x + 1, y)) this.rim(g, X + 41, Y, 12, 48, th.edge, 0.5);
-      if (!this.solid(x, y - 1)) { // mossy cap
-        g.fillStyle = linear(g, Y - 4, Y + 34, [[0, th.moss], [0.4, th.moss + 'aa'], [1, th.moss + '00']]); g.fillRect(X, Y - 6, 48, 42);
-        g.fillStyle = th.moss; for (let i = 0; i < 4; i++) blob(g, X + r() * 48, Y + 8 + r() * 7, 8 + r() * 6, 5 + r() * 10);
-        g.fillStyle = th.mossLit; g.globalAlpha = 0.75; for (let i = 0; i < 6; i++) blob(g, X + i * 9 + r() * 5, Y + 1 + r() * 2, 6 + r() * 4, 2.2 + r() * 1.6); g.globalAlpha = 1;
-      }
+      if (!this.solid(x, y - 1)) paintCap(g, th.look.cap, X, Y, x, r, th);
     });
     g.globalCompositeOperation = 'source-over';
 
@@ -135,7 +130,8 @@ export class Terrain {
       const lf = this.grid.at(x - 1, y) === Cell.OneWay, rt = this.grid.at(x + 1, y) === Cell.OneWay;
       g.fillStyle = th.deep; g.beginPath(); g.roundRect(X + (lf ? -1 : 2), Y, 48 + (lf ? 1 : -2) + (rt ? 1 : -2), 15 + r() * 3, [lf ? 0 : 9, rt ? 0 : 9, rt ? 0 : 12, lf ? 0 : 12]); g.fill();
       g.fillStyle = th.soil; g.fillRect(X + (lf ? 0 : 5), Y + 3, 48 - (lf ? 0 : 5) - (rt ? 0 : 5), 5);
-      g.fillStyle = th.moss; for (let i = 0; i < 5; i++) blob(g, X + 6 + i * 9, Y + 2, 7, 3 + r() * 3); g.fillStyle = th.mossLit; for (let i = 0; i < 5; i++) blob(g, X + 5 + i * 9.5, Y, 6, 1.6);
+      if (th.look.cap === 'moss' || th.look.cap === 'flesh' || th.look.cap === 'snow') { g.fillStyle = th.moss; for (let i = 0; i < 5; i++) blob(g, X + 6 + i * 9, Y + 2, 7, 3 + r() * 3); g.fillStyle = th.look.cap === 'snow' ? '#ffffff' : th.mossLit; for (let i = 0; i < 5; i++) blob(g, X + 5 + i * 9.5, Y, 6, 1.6); }
+      else { g.fillStyle = th.edge; g.fillRect(X + (lf ? 0 : 4), Y, 48 - (lf ? 0 : 4) - (rt ? 0 : 4), 5); g.fillStyle = th.mossLit; g.globalAlpha = 0.8; g.fillRect(X + (lf ? 0 : 4), Y - 0.5, 48 - (lf ? 0 : 4) - (rt ? 0 : 4), 2); g.globalAlpha = 1; g.fillStyle = th.deep; g.fillRect(X + (x % 2) * 24, Y, 1.8, 13); }
       if (r() < 0.5) this.vine(g, X + 10 + r() * 28, Y + 12, 20 + r() * 46, r);
     }
     if (c === Cell.Thorns && th.hazard) {
@@ -150,13 +146,10 @@ export class Terrain {
     }
     if (c === Cell.Solid && !this.solid(x, y + 1) && y < this.grid.h - 1 && r() < 0.42) this.vine(g, X + r() * 44, Y + 46, 24 + r() * 90, r);
     if (!this.open(x, y)) return;
-    for (let i = 0; i < 9; i++) { // grass
-      const bx = X + r() * 48, h = 6 + r() * 15, b = (r() - 0.4) * 12; g.strokeStyle = r() < 0.4 ? th.mossLit : th.moss; g.globalAlpha = 0.9; g.lineWidth = 1.4 + r(); g.beginPath(); g.moveTo(bx, Y + 4); g.quadraticCurveTo(bx, Y - h * 0.5, bx + b, Y - h); g.stroke();
-    }
-    g.globalAlpha = 1;
+    if (paintFlora(g, th.look.flora, X, Y, r, th)) this.addGlow(X + 24, Y - 14);
     const inside = x % 1 === 0;
-    if (inside && r() < 0.3) this.addTuft(X + 8 + r() * 32, Y + 3, Math.floor(r() * 3));
-    if (r() < (th.cave ? 0.2 : 0.06)) { // glowing caps
+    if (inside && LIVING.has(th.look.flora) && r() < 0.3) this.addTuft(X + 8 + r() * 32, Y + 3, Math.floor(r() * 3));
+    if (LIVING.has(th.look.flora) && r() < (th.cave ? 0.2 : 0.06)) { // glowing caps
       const n = 2 + Math.floor(r() * 3), bx = X + 12 + r() * 20;
       for (let i = 0; i < n; i++) { const mx = bx + i * 9 - 8, h = 8 + r() * 16; g.strokeStyle = '#cfe8dc'; g.globalAlpha = 0.7; g.lineWidth = 2.4; g.beginPath(); g.moveTo(mx, Y + 3); g.lineTo(mx + 1, Y - h); g.stroke(); g.globalAlpha = 1; radial(g, mx + 1, Y - h, 16, [[0, th.plant + '88'], [1, th.plant + '00']]); g.fillStyle = th.plant; g.beginPath(); g.ellipse(mx + 1, Y - h, 6.5, 5, 0, Math.PI, 0); g.fill(); }
       this.addGlow(bx, Y - 12);
@@ -166,6 +159,9 @@ export class Terrain {
   private addTuft(x: number, y: number, k: number) { const s = `t${x | 0},${y}`; if (!this.seen.has(s)) { this.seen.add(s); this.tufts.push({ x, y, k }); } }
   private addGlow(x: number, y: number) { const s = `g${x | 0},${y}`; if (!this.seen.has(s)) { this.seen.add(s); this.glows.push({ x, y }); } }
   private vine(g: Ctx, x: number, y: number, len: number, r: () => number) {
+    const f = this.theme.look.flora;
+    if (f === 'frost' || f === 'crystal') { const w = 4 + r() * 5, l = len * 0.55; g.fillStyle = linear(g, y - 4, y + l, [[0, this.theme.moss], [1, this.theme.mossLit]]); g.globalAlpha = 0.85; g.beginPath(); g.moveTo(x - w, y - 4); g.lineTo(x + 1, y + l); g.lineTo(x + w, y - 4); g.fill(); g.globalAlpha = 1; return; }
+    if (!LIVING.has(f)) { if (r() < 0.55) return; g.strokeStyle = this.theme.edge; g.globalAlpha = 0.75; g.lineWidth = 2; for (let k = 0; k * 9 < len; k++) { g.beginPath(); g.ellipse(x, y + 3 + k * 9, k % 2 ? 1.2 : 3.6, 6, 0, 0, 7); g.stroke(); } g.globalAlpha = 1; return; }
     g.strokeStyle = this.theme.moss; g.globalAlpha = 0.8; g.lineWidth = 2; const b = (r() - 0.5) * 22;
     g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + b, y + len * 0.5, x + b * 0.4, y + len); g.stroke(); g.fillStyle = this.theme.moss;
     for (let t = 0.2; t < 1; t += 0.16) blob(g, x + b * t + (r() - 0.5) * 8, y + len * t, 4, 2.2, r() * 3); g.globalAlpha = 1;

@@ -102,7 +102,7 @@ export const HINTS: Record<string, (k: (a: string) => string) => string> = {
   jump: (k) => `${k('jump')} to jump, and again in the air to leap twice`,
   attack: (k) => `${k('attack')} to strike, ${k('attack')} three times to chain, hold to charge`,
   flame: (k) => `${k('ability')} casts Flame. Old braziers remember it`,
-  block: (k) => `Hold ${k('guard')} to block. Raise it just in time to parry. ${k('dodge')} slips through blows`,
+  block: (k) => `Hold ${k('guard')} to block. Raise it just in time to parry, then ${k('attack')} to finish a stunned foe. ${k('dodge')} slips through blows`,
   shade: (k) => `Shades cannot be cut in the dark. Light a lamp with ${k('ability')} and fight beside it`,
   well: () => 'The well is dry. Jump in',
   crack: (k) => (run.data.abilities.slam ? `${k('down')} + ${k('ability')} in the air breaks cracked ground` : 'The ground here sounds hollow'),

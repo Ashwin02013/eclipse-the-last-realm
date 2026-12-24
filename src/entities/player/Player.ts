@@ -3,7 +3,7 @@ import { DEPTH, TILE } from '../../core/GameConfig';
 import { run } from '../../core/RunState';
 import { bus } from '../../core/EventBus';
 import type { Affliction, Blow, BlowResult, Foe, World } from '../../core/World';
-import { WEAPONS, type Strike } from '../../data/weapons';
+import { FINISH, RIPOSTE, TRAIL, WEAPONS, type Strike } from '../../data/weapons';
 import { audio } from '../../systems/audio/Audio';
 import { flameDamage, incoming, playerDamage } from '../../systems/combat/Damage';
 import { Cell } from '../../systems/physics/Grid';
@@ -15,7 +15,7 @@ import { Scarf } from './Scarf';
 import { ITEMS } from '../../data/items';
 
 type Act =
-  | { k: 'strike'; s: Strike; t: number; hit: Set<Foe>; fired: boolean; combo: number; charged: boolean; swung: boolean; beat?: number }
+  | { k: 'strike'; s: Strike; t: number; hit: Set<Foe>; fired: boolean; combo: number; charged: boolean; swung: boolean; beat?: number; victim?: Foe; sharp?: boolean }
   | { k: 'charge'; t: number; rang: boolean } | { k: 'guard'; t: number } | { k: 'heal'; t: number; done: boolean } | { k: 'cast'; t: number; done: boolean }
   | { k: 'hurt'; t: number } | { k: 'rest'; t: number } | { k: 'dead'; t: number };
 
@@ -31,13 +31,22 @@ export class Player {
     this.heart = scene.add.image(x, y, 'glow').setBlendMode('ADD').setDepth(DEPTH.glow).setTint(0xffa050).setScale(0.42);
   }
   lava = false;
+  /** What each weapon keeps count of: the sword's chance to answer, the knives' rising pace, the crook's third cast. */
+  private riposte = 0; private frenzy = 0; private frenzyT = 0; private casts = 0; private spent = new Map<Foe, number>();
+  private ribbon!: Phaser.GameObjects.Graphics; private trail: { hx: number; hy: number; tx: number; ty: number; t: number }[] = [];
+  /** Someone in reach who cannot defend themselves. */
+  private helpless(): Foe | null {
+    const b = this.body, f = Math.abs(this.w.input.x) > 0.3 ? Math.sign(this.w.input.x) : this.facing; let best: Foe | null = null, bd = 150;
+    for (const e of this.w.foes) { const o = e as Foe & { open?: boolean; st?: string }; if (!e.alive || !(o.open === true || o.st === 'stunned') || (this.spent.get(e) ?? -9) > this.t - 7) continue; const r = e.hurtRects()[0]; if (!r) continue; const cx = r.x + r.w / 2, d = Math.max(0, Math.abs(cx - b.x) - r.w / 2); if (d < bd && (Math.sign(cx - b.x) === f || d < 20) && b.y > r.y - 20 && b.y - 80 < r.y + r.h) { best = e; bd = d; } }
+    return best;
+  }
   /** Ember Ward: seconds left. Takes one blow, and keeps blight off while it lasts. */
   ward = 0; private wardIm!: Phaser.GameObjects.Image;
   get warded() { return this.ward > 0; }
   private ill: { k: Affliction; t: number; tick: number } | null = null;
   afflict(k: Affliction) { if (this.warded || !this.alive) return; if (!this.ill || this.ill.k !== k) { const n = { burn: 'Burning', chill: 'Chilled', venom: 'Poisoned' }[k]; this.w.fx.number(this.body.x, this.body.y - 100, n, { burn: '#ffa050', chill: '#a0e8ff', venom: '#b8e860' }[k]); } this.ill = { k, t: k === 'chill' ? 2.6 : 3.4, tick: 0.7 }; }
   private halo = { x: 0, y: 0, r: 640, color: 0x6a84a8, a: 0.42 };
-  bind(w: World) { this.w = w; this.wardIm = w.scene.add.image(0, 0, 'ring').setBlendMode('ADD').setTint(0xffb860).setDepth(DEPTH.glow).setScale(0.48).setVisible(false); }
+  bind(w: World) { this.w = w; this.ribbon = w.scene.add.graphics().setDepth(DEPTH.glow).setBlendMode('ADD'); this.wardIm = w.scene.add.image(0, 0, 'ring').setBlendMode('ADD').setTint(0xffb860).setDepth(DEPTH.glow).setScale(0.48).setVisible(false); }
   get body() { return this.motor.body; }
   get facing() { return this.motor.facing; }
   get alive() { return this.act?.k !== 'dead'; }
@@ -49,7 +58,7 @@ export class Player {
 
   step(dt: number) {
     const { input, grid, fx, shots } = this.w, m = this.motor, b = m.body, d = run.data;
-    this.t += dt; this.invuln -= dt; this.flashT -= dt; this.comboT -= dt; this.thornT -= dt; this.guardCd -= dt; this.landT -= dt; this.ghost -= dt; m.speed = 1 + run.stat('speed');
+    this.t += dt; this.invuln -= dt; this.flashT -= dt; this.comboT -= dt; this.thornT -= dt; this.guardCd -= dt; this.landT -= dt; this.ghost -= dt; this.riposte -= dt; this.frenzyT -= dt; if (this.frenzyT <= 0) this.frenzy = Math.max(0, this.frenzy - dt * 0.9); m.speed = 1 + run.stat('speed');
     if (this.comboT <= 0) this.combo = 0;
     if (this.alive) d.energy = Math.min(run.maxEnergy, d.energy + run.regen * dt);
     const ok = !this.frozen && this.alive;
@@ -130,10 +139,14 @@ export class Player {
     for (const s of [-1, 1]) shots.quake(b.x + s * 60, b.y, s, { ...hit, dmg: Math.round(dmg * 0.6) }, 0.5);
   }
   private beginStrike(down: boolean) {
-    const m = this.motor, b = m.body, w = this.wd; this.attackBuf = 0;
+    const m = this.motor, b = m.body, w = this.wd, { fx } = this.w; this.attackBuf = 0;
     const air = !b.grounded, plunge = air && down && !w.ranged;
-    const s = plunge ? w.plunge : air ? w.air : w.chain[this.combo % w.chain.length];
-    this.act = { k: 'strike', s, t: 0, hit: new Set(), fired: false, combo: this.combo, charged: false, swung: false };
+    const victim = !air && FINISH[w.id] ? this.helpless() : null;
+    if (victim) { // a finishing blow
+      const s = FINISH[w.id], vx = victim.hurtRects()[0]; this.spent.set(victim, this.t); m.facing = vx.x + vx.w / 2 >= b.x ? 1 : -1; this.act = { k: 'strike', s, t: 0, hit: new Set(), fired: false, combo: w.chain.length - 1, charged: true, swung: false, victim }; b.vx = m.facing * s.lunge * 0.6; this.invuln = Math.max(this.invuln, s.dur + 0.15); audio.play('charge', 0.7, 1.4); fx.flash(0xfff0d0, 0.16, 160); const cam = this.w.scene.cameras.main; if (fx.shakeOn) { cam.zoomTo(1.14, 130, 'Quad.easeOut', true); this.w.after(s.dur * 0.85, () => cam.zoomTo(1, 260, 'Quad.easeInOut', true)); } return;
+    }
+    const answer = w.id === 'sword' && !air && this.riposte > 0, s = plunge ? w.plunge : air ? w.air : answer ? RIPOSTE : w.chain[this.combo % w.chain.length]; if (answer) { this.riposte = 0; fx.number(b.x, b.y - 104, 'Riposte', '#ffe6a8'); audio.play('parry', 0.4, 1.4); }
+    this.act = { k: 'strike', s, t: 0, hit: new Set(), fired: false, combo: this.combo, charged: false, swung: false }; if (answer) this.invuln = Math.max(this.invuln, 0.34);
     if (Math.abs(this.w.input.x) > 0.3) m.facing = this.w.input.x > 0 ? 1 : -1;
     if (s.lunge && !air) b.vx = m.facing * s.lunge * (Math.abs(this.w.input.x) > 0.3 ? 1.3 : 0.7);
     if (plunge) b.vy = 760;
@@ -141,13 +154,13 @@ export class Player {
 
   private stepAct(dt: number, guard: boolean, ay: number) {
     const a = this.act; if (!a) return;
-    const { fx, input, shots } = this.w, m = this.motor, b = m.body, d = run.data; a.t += dt;
+    const { fx, input, shots } = this.w, m = this.motor, b = m.body, d = run.data; a.t += dt * (a.k === 'strike' && !a.victim ? 1 + this.frenzy * 0.75 : 1);
     switch (a.k) {
       case 'strike': {
         if (a.s.multi && a.t / a.s.dur > a.s.on) { const n = Math.floor(((a.t / a.s.dur - a.s.on) / (a.s.off - a.s.on)) * a.s.multi); if (n !== a.beat && n < a.s.multi) { a.beat = n; a.hit.clear(); audio.play('swing', 0.7, 1.35); this.slashFx({ ...a.s, swing: n % 2 ? 'up' : 'down' }, false); } }
-        const p = a.t / a.s.dur, heavy = this.wd.id === 'greatsword' || a.charged;
-        if (!a.swung && p > a.s.on * 0.7) { a.swung = true; if (a.charged && !this.wd.ranged && b.grounded && run.skill('sunder')) shots.quake(b.x + m.facing * 50, b.y, m.facing, { dmg: Math.round(run.attackPower(this.wd.id) * 0.9), crit: false, knock: 160, poise: 18, kind: 'flame', guardBreak: false }, 0.65); if (a.s.swing !== 'shoot' && !a.s.multi) { audio.play(heavy ? 'swingHeavy' : 'swing', 1, a.s.swing === 'up' ? 1.12 : 1); this.slashFx(a.s, heavy); } if (a.s.lift && b.grounded) { b.vy = -a.s.lift; b.grounded = false; } }
-        if (a.s.swing === 'shoot') { if (!a.fired && p >= a.s.on) { a.fired = true; this.loose(a.s, a.charged); } }
+        const p = a.t / a.s.dur, heavy = this.wd.id === 'greatsword' || a.charged || a.s === RIPOSTE;
+        if (!a.swung && p > a.s.on * 0.7) { a.swung = true; if (a.charged && !a.victim && !this.wd.ranged && b.grounded && (run.skill('sunder') || this.wd.id === 'greatsword')) shots.quake(b.x + m.facing * 50, b.y, m.facing, { dmg: Math.round(run.attackPower(this.wd.id) * 0.9), crit: false, knock: 160, poise: 18, kind: 'flame', guardBreak: false }, 0.65); if (a.s.swing !== 'shoot' && !a.s.multi) { audio.play(heavy ? 'swingHeavy' : 'swing', 1, a.s.swing === 'up' ? 1.12 : 1); this.slashFx(a.s, heavy); } if (a.s.lift && b.grounded) { b.vy = -a.s.lift; b.grounded = false; } }
+        if (a.s.swing === 'shoot') { if (!a.fired && p >= a.s.on) { a.fired = true; this.loose(a.s, a.charged, a.sharp); } }
         else if (p >= a.s.on && p <= a.s.off) this.hitScan(a);
         if (a.s.swing === 'plunge') { if (b.grounded && p > 0.3) a.t = Math.max(a.t, a.s.dur * 0.9); else if (!b.grounded && p > a.s.off - 0.05) a.t = a.s.dur * (a.s.off - 0.05); }
         const chain = this.wd.chain.length;
@@ -162,7 +175,7 @@ export class Player {
         if (a.t > 0.08) fx.light.flash(b.x, b.y - 50, 120 + 160 * Math.min(1, a.t / T), 0xff9a40, 0.4);
         if (!a.rang && a.t >= T) { a.rang = true; audio.play('charge', 0.8); fx.ring(this.rig.hand.x, this.rig.hand.y, 70, 0xffd080, 240); this.flashT = 0.07; }
         if (!input.isHeld('attack') || this.frozen) {
-          if (a.t >= T) { const s = this.wd.charged; this.act = { k: 'strike', s, t: 0, hit: new Set(), fired: false, combo: this.wd.chain.length - 1, charged: true, swung: false }; b.vx = m.facing * s.lunge; }
+          if (a.t >= T) { const s = this.wd.charged; const sharp = this.wd.id === 'bow' && a.t < T + 0.17; if (sharp) { fx.number(b.x, b.y - 104, 'Perfect', '#e8ffd0'); audio.play('parry', 0.5, 1.7); } this.act = { k: 'strike', s, t: 0, hit: new Set(), fired: false, combo: this.wd.chain.length - 1, charged: true, swung: false, sharp }; b.vx = m.facing * s.lunge; }
           else this.act = null;
         }
         break;
@@ -188,7 +201,7 @@ export class Player {
     if (s.swing === 'plunge') { fx.sprite('thrust', b.x, b.y + 6, { rot: Math.PI / 2, sx: 0.44, sy: 0.9, tint, ms: 220 }); return; }
     const up = s.swing === 'up';
     const im = fx.sprite('slash', b.x + f * 10, b.y - (heavy ? 58 : 50), { rot: (up ? 0.7 : -0.6) * f, sx: R, sy: R * 0.88, tint, ms: heavy ? 230 : 170, a: 0.95, to: { rotation: (up ? -0.35 : 0.4) * f } });
-    im.setFlipX(f < 0).setFlipY(up);
+    im.setFlipX(f < 0).setFlipY(up).setTint(TRAIL[this.wd.id]).setAlpha(0.6);
     fx.light.flash(b.x + f * 50, b.y - 50, 180, 0xffc890, 0.5);
   }
 
@@ -196,24 +209,25 @@ export class Player {
     const { foes, fx } = this.w, b = this.body, f = this.facing, [bx, by, bw, bh] = a.s.box;
     const box: Rect = { x: f > 0 ? b.x + bx : b.x - bx - bw, y: b.y + by, w: bw, h: bh }, id = this.wd.id;
     for (const e of foes) {
-      if (!e.alive || a.hit.has(e)) continue;
+      if (!e.alive || a.hit.has(e) || (a.victim && e !== a.victim)) continue;
       const r = e.hurtRects().find((q) => overlap(q, box)); if (!r) continue; a.hit.add(e);
-      const o = e as Foe & { open?: boolean; facing?: number }, last = run.skill('follow') && !a.charged && a.s === this.wd.chain[this.wd.chain.length - 1], behind = run.skill('back') && o.facing === f;
-      const { dmg, crit } = playerDamage(run.attackPower(id), a.s.mult * (last ? 1.4 : 1) * (behind ? 1.5 : 1), o.open === true || this.ghost > 0); this.ghost = 0;
+      const o = e as Foe & { open?: boolean; facing?: number }, last = run.skill('follow') && !a.charged && a.s === this.wd.chain[this.wd.chain.length - 1], behind = run.skill('back') && o.facing === f, tip = id === 'spear' && !a.victim && a.s.swing === 'thrust' && Math.abs((f > 0 ? r.x : r.x + r.w) - b.x) > bw * 0.5; if (a.victim) (e as Foe & { spend?(): void }).spend?.();
+      const { dmg, crit } = playerDamage(run.attackPower(id), a.s.mult * (last ? 1.4 : 1) * (behind ? 1.5 : 1) * (tip ? 1.25 : 1), o.open === true || this.ghost > 0 || tip || !!a.victim); this.ghost = 0;
       const x = clamp(b.x + f * (bx + bw * 0.62), r.x + 4, r.x + r.w - 4), y = clamp(b.y + by + bh * 0.5, r.y + 6, r.y + r.h - 6);
-      const res = e.takeHit({ dmg, crit, dir: f, knock: a.s.knock, poise: a.s.poise * (last ? 2 : 1), kind: a.s.swing === 'plunge' ? 'plunge' : 'melee', guardBreak: this.wd.guardBreak || a.charged, x, y, lift: a.s.lift });
+      const res = e.takeHit({ dmg, crit, dir: f, knock: a.s.knock, poise: a.s.poise * (last ? 2 : 1), kind: a.s.swing === 'plunge' ? 'plunge' : 'melee', guardBreak: this.wd.guardBreak || a.charged || a.s === RIPOSTE, x, y, lift: a.s.lift });
       if (res === 'blocked') this.w.futile('shield');
       if (res === 'immune') continue;
+      if (res === 'hit') { if (id === 'twins') { this.frenzy = Math.min(1, this.frenzy + 0.14); this.frenzyT = 1.5; } else if (id === 'greatsword') audio.play('slam', 0.3, 1.7); else if (id === 'spear') audio.play('spike', tip ? 0.5 : 0.25, 1.5); if (tip) fx.ring(x, y, 60, 0xa8d4ff, 220); if (a.victim) { fx.ring(x, y, 190, 0xfff0c0, 420); fx.burst('spark', x, y, 26, 0xffe6b0, f); fx.burst('soul', x, y, 14, 0xffd890); if (!e.alive) { const d = run.data; d.hp = Math.min(run.maxHp, d.hp + Math.round(run.maxHp * 0.05)); d.energy = Math.min(run.maxEnergy, d.energy + 10); fx.shake(6); } } }
       if (res === 'hit') { if (run.data.abilities.celestial && run.celestial <= 0) run.charge = Math.min(100, run.charge + (a.charged ? 9 : 4) * (this.wd.id === 'twins' ? 0.6 : 1)); run.data.energy = Math.min(run.maxEnergy, run.data.energy + (a.charged ? 7 : 4)); fx.stop(a.s.stop * (crit ? 1.4 : 1)); fx.shake(a.s.shake * (crit ? 1.4 : 1)); }
       if (a.s.swing === 'plunge') { b.vy = -660; b.grounded = false; this.motor.usedDouble = false; this.motor.usedDash = false; this.act = null; return; }
       if (b.grounded) b.vx = -f * (res === 'blocked' ? 210 : 40);
     }
   }
-  private loose(s: Strike, charged: boolean) {
-    const { shots, fx } = this.w, b = this.body, f = this.facing, { dmg, crit } = playerDamage(run.attackPower(this.wd.id), s.mult, this.ghost > 0); this.ghost = 0;
-    if (this.wd.id === 'staff') { const big = charged && run.data.energy >= 14; if (big) run.data.energy -= 14; audio.play(big ? 'flame' : 'double', big ? 1 : 0.6, big ? 0.7 : 1.4); shots.orb(b.x + f * 44, b.y - 58, f, { dmg, crit, knock: s.knock, poise: s.poise, kind: 'arrow', guardBreak: big }, big); b.vx += f * s.lunge; if (big) fx.shake(5); return; }
+  private loose(s: Strike, charged: boolean, sharp = false) {
+    const { shots, fx } = this.w, b = this.body, f = this.facing, { dmg, crit } = playerDamage(run.attackPower(this.wd.id), s.mult * (sharp ? 1.35 : 1), this.ghost > 0 || sharp); this.ghost = 0;
+    if (this.wd.id === 'staff') { const big = charged && run.data.energy >= 14; if (big) run.data.energy -= 14; audio.play(big ? 'flame' : 'double', big ? 1 : 0.6, big ? 0.7 : 1.4); shots.orb(b.x + f * 44, b.y - 58, f, { dmg, crit, knock: s.knock, poise: s.poise, kind: 'arrow', guardBreak: big }, big); if (!big && ++this.casts % 3 === 0) for (const v of [-190, 130]) shots.orb(b.x + f * 40, b.y - 58, f, { dmg: Math.max(1, Math.round(dmg * 0.6)), crit: false, knock: s.knock * 0.6, poise: s.poise * 0.5, kind: 'arrow', guardBreak: false }, false, v); b.vx += f * s.lunge; if (big) fx.shake(5); return; }
    
-    audio.play('arrow', 1, charged ? 0.75 : 1); shots.arrow(b.x + f * 30, b.y - 53, f, { dmg, crit, knock: s.knock, poise: s.poise, kind: 'arrow', guardBreak: charged }, charged);
+    audio.play('arrow', 1, charged ? 0.75 : 1); shots.arrow(b.x + f * 30, b.y - 53, f, { dmg, crit, knock: s.knock, poise: s.poise, kind: 'arrow', guardBreak: charged }, charged, this.w.input.y < -0.45 ? 0.62 : this.w.input.y > 0.45 && !b.grounded ? -0.62 : 0);
     b.vx += f * s.lunge; if (charged) { fx.shake(s.shake); fx.ring(b.x + f * 40, b.y - 53, 60, 0xe8ffd0, 200); }
   }
 
@@ -227,14 +241,15 @@ export class Player {
       const hx = b.x + m.facing * 26, hy = b.y - 52;
       if (this.act.t < run.rules.parryWindow * (run.skill('patient') ? 1.4 : 1) && o.parryable) {
         audio.play('parry'); fx.stop(0.13); fx.shake(7); fx.flash(0xfff0d0, 0.28, 160); fx.ring(hx, hy, 150, 0xffe0a0); fx.burst('spark', hx, hy, 26, 0xffe6b0, m.facing); fx.light.flash(hx, hy, 420, 0xffe0a0, 1);
-        d.energy = Math.min(run.maxEnergy, d.energy + 14); this.invuln = 0.35; this.act.t = 0; o.source?.onParried(); return 'parried';
+        d.energy = Math.min(run.maxEnergy, d.energy + 14); this.invuln = 0.35; this.act.t = 0; this.riposte = 0.7; o.source?.onParried(); return 'parried';
       }
       const cost = o.dmg * (run.skill('patient') ? 0.45 : 0.9);
-      if (d.energy >= cost) { d.energy -= cost; audio.play('block'); fx.burst('spark', hx, hy, 8, 0xc8d8f0, m.facing); fx.shake(3); b.vx = dir * o.knock * 0.7; this.invuln = 0.12; this.lose(Math.round(incoming(o.dmg) * 0.15)); return 'blocked'; }
+      if (d.energy >= cost) { d.energy -= cost; audio.play('block'); fx.burst('spark', hx, hy, 8, 0xc8d8f0, m.facing); fx.shake(3); b.vx = dir * o.knock * 0.7; this.invuln = 0.12; this.riposte = 0.55; this.lose(Math.round(incoming(o.dmg) * 0.15)); return 'blocked'; }
       audio.play('wall', 0.6); fx.number(b.x, b.y - 96, 'Guard broken', '#ff9a8a'); d.energy = 0;
     }
     if (this.ward > 0) { this.ward = 0; this.invuln = 0.6; audio.play('block', 1, 1.4); fx.ring(b.x, b.y - 42, 130, 0xffb860); fx.burst('ember', b.x, b.y - 42, 26, 0xffb050); b.vx = dir * o.knock * 0.4; return 'blocked'; }
     if (o.effect) this.afflict(o.effect);
+    if (this.act?.k === 'strike' && this.wd.id === 'greatsword' && o.dmg < run.maxHp * 0.3) { const n = Math.round(incoming(o.dmg) * 0.65); if (run.data.hp > n) { audio.play('block', 0.7, 0.8); audio.play('hurt', 0.4); fx.burst('spark', b.x, b.y - 46, 10, 0xc8d8c0, -dir); this.flashT = 0.08; this.invuln = 0.5; this.lose(n); return 'hit'; } }
     this.hurt(incoming(o.dmg)); b.vx = dir * o.knock; b.vy = -270; b.grounded = false; m.facing = -dir as 1 | -1; return 'hit';
   }
   private lose(n: number) { run.data.hp -= n; if (run.data.hp <= 0) this.fall(); }
@@ -293,7 +308,7 @@ export class Player {
     const m = this.motor, b = m.body, [p, rate] = this.targetPose(dt), a = this.act;
     if (m.dodge === 'roll') { this.rig.cur = { ...this.rig.cur, rot: p.rot }; } else if (this.rig.cur.rot > 180) this.rig.cur.rot -= 360;
     this.rig.toward(p, rate, dt); this.rig.apply(b.x, b.y + 1, m.facing, this.wd.length, dt, this.squash);
-    this.rig.flash(this.flashT > 0 ? 0xffffff : null);
+    this.drawRibbon(dt); this.rig.flash(this.flashT > 0 ? 0xffffff : null);
     const blink = this.invuln > 0 && !m.invulnerable && a?.k !== 'dead' && this.act?.k !== 'guard' && run.data.hp < run.maxHp ? 0.55 + 0.45 * Math.sin(this.t * 40) : 1;
     const fade = a?.k === 'dead' ? clamp(1.7 - a.t, 0, 1) : 1; this.rig.setAlpha(blink * fade); this.scarf.draw(fade);
     this.light.x = b.x; this.light.y = b.y - 46; this.light.a = 0.72 * fade; this.halo.x = b.x; this.halo.y = b.y - 60;
@@ -301,5 +316,12 @@ export class Player {
     const T = this.rig.cur.t * 0.0175; this.heart.setPosition(b.x + (3 + Math.sin(T) * 18) * m.facing + this.rig.cur.x, b.y - 61 + this.rig.cur.y).setAlpha((0.55 + 0.16 * Math.sin(this.t * 3)) * fade * (m.dodge === 'roll' ? 0 : 1));
     if (m.dodge === 'dash') { this.ghostT -= dt; if (this.ghostT <= 0) { this.ghostT = 0.03; this.w.fx.sprite('glow', b.x, b.y - 42, { sx: 0.5, sy: 1, tint: 0xff8a40, ms: 260, a: 0.6 }); } }
   }
-  destroy() { this.wardIm.destroy(); this.rig.destroy(); this.scarf.destroy(); this.heart.destroy(); }
+  /** The path the blade has just taken. */
+  private drawRibbon(dt: number) {
+    const a = this.act, g = this.ribbon, T = this.trail; for (const q of T) q.t += dt; while (T.length && T[0].t > 0.11) T.shift(); g.clear();
+    if (a?.k === 'strike' && !this.wd.ranged && a.t / a.s.dur > a.s.on * 0.6 && a.t / a.s.dur < a.s.off + 0.12) T.push({ hx: this.rig.hand.x, hy: this.rig.hand.y, tx: this.rig.tip.x, ty: this.rig.tip.y, t: 0 });
+    const c = TRAIL[this.wd.id], big = a?.k === 'strike' && (a.charged || !!a.victim); for (let i = 1; i < T.length; i++) { const p = T[i - 1], q = T[i], k = i / T.length, m = (u: number, v: number) => u + (v - u) * 0.45; g.fillStyle(c, 0.5 * k * k * (big ? 1.4 : 1)).fillPoints([{ x: m(p.hx, p.tx), y: m(p.hy, p.ty) }, { x: p.tx, y: p.ty }, { x: q.tx, y: q.ty }, { x: m(q.hx, q.tx), y: m(q.hy, q.ty) }] as Phaser.Math.Vector2[], true); g.lineStyle(big ? 4 : 2.4, 0xffffff, 0.85 * k).lineBetween(p.tx, p.ty, q.tx, q.ty); }
+    if (this.frenzy > 0.3 && Math.random() < this.frenzy * 0.5) this.w.fx.burst('ember', this.rig.hand.x, this.rig.hand.y, 1, 0xffa060);
+  }
+  destroy() { this.ribbon.destroy(); this.wardIm.destroy(); this.rig.destroy(); this.scarf.destroy(); this.heart.destroy(); }
 }

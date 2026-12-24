@@ -1,35 +1,50 @@
 import type Phaser from 'phaser';
-import { blob, curve, linear, paint, poly, radial, type Ctx } from '../utils/canvas';
+import { blob, curve, linear, paint, poly, radial, refine, type Ctx } from '../utils/canvas';
 import type { Look } from './Humanoid';
 
 /** The Emberborn: slate coat, pale hair, a live coal where the heart should be. */
 export const PLAYER_LOOK: Look = {
-  scale: 1, thigh: 19, shin: 19, torso: 27, upper: 14, fore: 14, limb: 1,
-  leg: '#1c2338', legLit: '#6f86ab', arm: '#26304b', armLit: '#8fa8cf', hand: '#d9b79a',
+  scale: 1.04, thigh: 19, shin: 19, torso: 27, upper: 14, fore: 14, limb: 1.08,
+  leg: '#1d2540', legLit: '#7f97c0', arm: '#2b3757', armLit: '#9db6dd', hand: '#d9b79a',
+  dress: {
+    thigh(g, n) { g.fillStyle = '#3a2a24'; g.fillRect(-5, n * 0.42, 10, 2.6); g.fillStyle = '#e8a94e'; g.fillRect(1.4, n * 0.42, 2.6, 2.6); g.fillStyle = '#33405f'; curve(g, [-1, 1, 5, 0, 5.4, 9, 0, 11]); g.fill(); },
+    shin(g, n) { g.fillStyle = linear(g, 2, n + 4, [[0, '#6b4632'], [1, '#33211c']]); g.beginPath(); g.moveTo(-4.8, 4); g.lineTo(5.2, 3); g.lineTo(4.2, n - 3); g.lineTo(10.4, n + 0.6); g.quadraticCurveTo(11.4, n + 4.4, 8, n + 4.6); g.lineTo(-4.6, n + 4.6); g.lineTo(-4, n - 2); g.closePath(); g.fill(); g.fillStyle = '#8a6044'; g.fillRect(-5, 3, 10.4, 3); g.strokeStyle = '#d8b48a'; g.lineWidth = 0.9; for (const y of [8.5, 12, 15.5]) { g.beginPath(); g.moveTo(0.6, y); g.lineTo(4.4, y - 1); g.stroke(); } g.fillStyle = '#1c1210'; g.fillRect(-4.8, n + 3.2, 14.6, 1.8); },
+    upper(g) { g.fillStyle = linear(g, -5, 8, [[0, '#8fa6c8'], [0.5, '#50658c'], [1, '#2a3654']]); curve(g, [-6.4, 4, -6, -4, 0, -6.6, 6.2, -4, 6.6, 4, 0, 7]); g.fill(); g.strokeStyle = '#e8c078'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(-6, 3.6); g.quadraticCurveTo(0, 7.4, 6.2, 3.4); g.stroke(); g.strokeStyle = '#1a233c'; g.beginPath(); g.moveTo(-6, 0); g.quadraticCurveTo(0, 3, 6.2, -0.4); g.stroke(); },
+    fore(g, n) { g.fillStyle = linear(g, 1, n, [[0, '#7a5038'], [1, '#432c24']]); g.fillRect(-3.9, 2.4, 7.8, n - 5); g.strokeStyle = '#e8a94e'; g.lineWidth = 1.1; for (const y of [3.4, n - 3.4]) { g.beginPath(); g.moveTo(-3.9, y); g.lineTo(3.9, y); g.stroke(); } g.fillStyle = '#ffce86'; blob(g, 1.4, n * 0.46, 1.4); g.fillStyle = '#2a2030'; blob(g, 0, n - 0.4, 3.1, 2.6); },
+  },
   drawTorso(g) {
-    g.fillStyle = linear(g, -28, 6, [[0, '#33405f'], [1, '#1d2540']]); curve(g, [-9, 4, -8, -12, -10, -24, -4, -30, 5, -30, 10, -24, 9, -10, 9, 4]); g.fill();
-    g.strokeStyle = '#a4bce0'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(9, -23); g.quadraticCurveTo(9.5, -10, 8.5, 2); g.stroke();
-    g.strokeStyle = '#10162a'; g.lineWidth = 3; g.beginPath(); g.moveTo(-8, -3); g.lineTo(9, -2); g.stroke(); g.fillStyle = '#e8a94e'; g.fillRect(1, -5, 5, 5);
-    radial(g, 3, -18, 9, [[0, 'rgba(255,214,140,1)'], [0.35, 'rgba(255,150,60,0.75)'], [1, 'rgba(255,120,40,0)']]);
-    g.strokeStyle = '#ffd68c'; g.lineWidth = 1; g.beginPath(); g.moveTo(3, -24); g.lineTo(2, -19); g.lineTo(5, -17); g.lineTo(3, -11); g.stroke();
+    g.fillStyle = linear(g, -30, 6, [[0, '#435479'], [0.5, '#2c3859'], [1, '#1b2340']]); curve(g, [-9, 5, -8.4, -11, -11, -24, -4, -31, 5, -31, 11, -24, 9.4, -10, 9.4, 5]); g.fill();
+    g.fillStyle = '#18203a'; curve(g, [-9, 4, -8.4, -12, -10.4, -23, -5, -26, -3.4, -10, -4, 4]); g.fill();
+    g.strokeStyle = '#e8c078'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(1, -29); g.quadraticCurveTo(-1.4, -14, 0.4, 3); g.stroke(); g.fillStyle = '#e8c078'; for (const y of [-22, -9, -4]) blob(g, 3.4, y, 0.9);
+    g.strokeStyle = '#4a3226'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(-8.6, -24); g.lineTo(9, -6); g.stroke(); g.strokeStyle = '#8a6044'; g.lineWidth = 1; g.beginPath(); g.moveTo(-8, -25); g.lineTo(9.4, -7.4); g.stroke();
+    g.fillStyle = '#4a3226'; g.fillRect(-9.4, -4.6, 19, 4.8); g.fillStyle = '#ffc870'; g.fillRect(-0.6, -5.4, 6, 6.4); g.fillStyle = '#4a3226'; g.fillRect(1.2, -3.6, 2.4, 2.8); g.fillStyle = '#6b4632'; g.fillRect(-8.6, -2, 5, 6.6); g.fillStyle = '#8a6044'; g.fillRect(-8.6, -2, 5, 2);
+    radial(g, 3, -17, 10, [[0, 'rgba(255,232,170,1)'], [0.3, 'rgba(255,160,64,0.85)'], [1, 'rgba(255,110,30,0)']]); g.strokeStyle = '#fff0c0'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(3, -24); g.lineTo(1.6, -19); g.lineTo(5.4, -16.6); g.lineTo(2.6, -10.6); g.stroke();
+    g.fillStyle = '#54678f'; curve(g, [-10, -23, -7, -33, 6, -33, 11, -24, 5, -27, -4, -27]); g.fill(); g.strokeStyle = '#a4bce0'; g.lineWidth = 1; g.beginPath(); g.moveTo(-8.6, -26); g.quadraticCurveTo(0, -33.6, 9.6, -26); g.stroke();
   },
   drawHead(g) {
-    g.fillStyle = '#d9b79a'; curve(g, [-5, 1, -7, -8, -4, -17, 5, -18, 9, -11, 8, -4, 3, 1]); g.fill();
-    g.fillStyle = '#b98f78'; curve(g, [-5, 1, -6, -6, 0, -3, 3, 1]); g.fill();
-    g.fillStyle = '#1b1420'; blob(g, 5.4, -9, 1.2, 2.2); g.fillStyle = '#ffcf7a'; blob(g, 5.7, -9.4, 0.7, 1.2);
-    g.fillStyle = linear(g, -26, -2, [[0, '#f4f1ea'], [1, '#aeb4c8']]);
-    curve(g, [-7, 1, -13, -6, -11, -18, -4, -25, 5, -25, 11, -18, 10, -13, 5, -17, 1, -14, -2, -9, -3, -2]); g.fill();
-    poly(g, [-9, -20, -18, -15, -11, -12]); g.fill(); poly(g, [-10, -13, -17, -5, -8, -5]); g.fill(); poly(g, [2, -24, 13, -21, 9, -13]); g.fill();
-    g.strokeStyle = '#ffffff'; g.lineWidth = 1; g.beginPath(); g.moveTo(-8, -18); g.quadraticCurveTo(-2, -24, 6, -23); g.stroke();
+    g.fillStyle = '#c8a488'; g.fillRect(-3.4, -4, 6, 7); g.fillStyle = '#e4c4a6'; curve(g, [-5.4, 1, -7.4, -8, -4, -18, 5, -19, 9.6, -12, 9.2, -6, 6.4, -1.4, 2.4, 1.2]); g.fill();
+    g.fillStyle = '#c09478'; curve(g, [-5.4, 1, -6.6, -7, -2, -3.4, 2.4, 1.2]); g.fill(); g.fillStyle = '#b07c68'; poly(g, [9.4, -8.8, 11.4, -6.4, 9, -5.8]); g.fill(); g.strokeStyle = '#8a5a4c'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(5.8, -3); g.lineTo(8.6, -3.3); g.stroke();
+    g.fillStyle = '#fff6e8'; blob(g, 5.6, -9.2, 2.1, 1.9); g.fillStyle = '#ff9a2e'; blob(g, 6.4, -9.2, 1.2, 1.7); g.fillStyle = '#2a1208'; blob(g, 6.7, -9.2, 0.5, 1); g.strokeStyle = '#b8b4c8'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(3, -12.2); g.lineTo(8.4, -12); g.stroke();
+    g.fillStyle = linear(g, -28, 0, [[0, '#ffffff'], [0.5, '#dde0ee'], [1, '#8f96b4']]);
+    curve(g, [-7, 2, -13.4, -5, -12, -18, -4, -26.4, 6, -26, 12, -18.6, 10.6, -13.6, 5.4, -17.4, 1.4, -14, -1.6, -9, -3, -1.4]); g.fill();
+    for (const p of [[-8, -22, -20, -19, -11.4, -14], [-11, -15, -20.4, -8.6, -9, -7.4], [-9, -8, -15.6, 1.6, -5, -2], [1, -26, 14.6, -24.4, 9.4, -15], [6, -20, 13.6, -12.4, 7.6, -13.4]]) poly(g, p), g.fill();
+    g.strokeStyle = 'rgba(120,128,164,0.8)'; g.lineWidth = 0.9; for (const p of [[-10, -9, -6, -18, 2, -22], [-6, -4, -4.6, -13, 2, -18], [-12, -14, -8, -21, -2, -24]]) { g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[2], p[3], p[4], p[5]); g.stroke(); }
+    g.fillStyle = '#ffb84e'; blob(g, -2.6, -6.6, 1.1, 1.8);
   },
   drawSkirt(g) {
-    g.fillStyle = linear(g, -2, 26, [[0, '#222b47'], [1, '#141a2e']]); g.beginPath(); g.moveTo(-9, -4); g.quadraticCurveTo(-15, 12, -17, 25); g.lineTo(-10, 21); g.lineTo(-7, 26); g.lineTo(-2, 20); g.lineTo(3, 24); g.quadraticCurveTo(7, 10, 9, -4); g.fill();
-    g.strokeStyle = '#e8a94e'; g.globalAlpha = 0.8; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-17, 24); g.lineTo(-10, 20); g.lineTo(-7, 25); g.lineTo(-2, 19); g.lineTo(3, 23); g.stroke();
+    g.fillStyle = linear(g, -2, 30, [[0, '#2a3557'], [1, '#121830']]); g.beginPath(); g.moveTo(-9.6, -5); g.quadraticCurveTo(-16.6, 12, -19.4, 30); g.lineTo(-13, 25); g.lineTo(-9.4, 31); g.lineTo(-4.6, 24); g.lineTo(-1, 28); g.quadraticCurveTo(0, 12, 0.6, -5); g.fill();
+    g.fillStyle = linear(g, -2, 26, [[0, '#35436a'], [1, '#1a2242']]); g.beginPath(); g.moveTo(-1.6, -5); g.quadraticCurveTo(-2, 10, -1, 23); g.lineTo(3.4, 20); g.lineTo(6.6, 24); g.quadraticCurveTo(9.6, 10, 9.8, -5); g.fill();
+    g.strokeStyle = '#e8a94e'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(-19, 28.6); g.lineTo(-13, 23.6); g.lineTo(-9.4, 29.6); g.lineTo(-4.6, 22.6); g.lineTo(-1, 26.6); g.moveTo(-0.8, 21.6); g.lineTo(3.4, 18.6); g.lineTo(6.6, 22.6); g.stroke();
   },
 };
 export const HOLLOW_LOOK: Look = {
   scale: 1.06, thigh: 19, shin: 19, torso: 29, upper: 15, fore: 15, limb: 0.88,
   leg: '#2a2730', legLit: '#8d8496', arm: '#38323c', armLit: '#a89aa6', hand: '#cfc3ae',
+  dress: {
+    shin(g, n) { g.fillStyle = linear(g, 2, n, [[0, '#8a7c80'], [1, '#3c343c']]); curve(g, [-3.4, 2, 4.8, 1, 4.6, 12, 2, n - 1, -2.6, n - 1]); g.fill(); g.strokeStyle = '#1c161e'; g.lineWidth = 1; g.beginPath(); g.moveTo(-2, 8); g.lineTo(4, 6.4); g.stroke(); },
+    upper(g) { g.fillStyle = linear(g, -7, 8, [[0, '#9a8a86'], [1, '#40363e']]); curve(g, [-7, 5, -7.6, -4, 0, -8, 7, -4, 7, 4, 1, 6]); g.fill(); g.fillStyle = '#c0a890'; blob(g, 0, -2, 1.5); poly(g, [-6, -4, -10.6, -9.4, -2.6, -7]); g.fill(); },
+    fore(g, n) { g.fillStyle = '#5a4e54'; g.fillRect(-3.4, 3, 6.8, n - 7); g.fillStyle = '#7a3f5a'; g.fillRect(-3.6, 5, 7.2, 2.4); },
+  },
   drawTorso(g) {
     g.fillStyle = linear(g, -32, 6, [[0, '#4a4048'], [1, '#221d28']]); curve(g, [-8, 4, -8, -10, -14, -24, -8, -33, 6, -32, 12, -24, 8, -10, 7, 4]); g.fill();
     g.strokeStyle = '#cfc3ae'; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(-4, -9 - i * 6); g.quadraticCurveTo(4, -6 - i * 6, 8, -11 - i * 6); g.stroke(); }
@@ -48,6 +63,11 @@ export const HOLLOW_LOOK: Look = {
 export const BRUTE_LOOK: Look = {
   scale: 1.62, thigh: 15, shin: 15, torso: 34, upper: 21, fore: 21, limb: 1.7,
   leg: '#22281f', legLit: '#6f8a5a', arm: '#2c3527', armLit: '#8aa86a', hand: '#4a3d33',
+  dress: {
+    shin(g, n) { g.fillStyle = '#6d5a48'; for (const [x, y] of [[-6, 4], [6, 7], [-5, 11]]) { poly(g, [x, y - 2.4, x * 1.7, y - 4, x, y + 2.4]); g.fill(); } g.fillStyle = '#3f5a34'; blob(g, 0, n - 2, 6, 2.6); },
+    fore(g, n) { g.fillStyle = '#6d5a48'; for (const [x, y] of [[-5, 6], [5.4, 10], [-5, 15]]) { poly(g, [x, y - 2.6, x * 2, y - 5, x, y + 2.6]); g.fill(); } g.fillStyle = '#5b7a46'; blob(g, 1, 4, 5, 2.4, 0.4); void n; },
+    upper(g) { g.fillStyle = '#5b7a46'; for (const [x, y, r] of [[-4, -3, 5], [3, -4, 6], [0, 2, 5]]) blob(g, x, y, r, r * 0.6); },
+  },
   drawTorso(g) {
     g.fillStyle = linear(g, -40, 6, [[0, '#46543a'], [1, '#1b2119']]); curve(g, [-15, 6, -20, -10, -24, -28, -12, -42, 8, -42, 20, -30, 19, -10, 13, 6]); g.fill();
     g.strokeStyle = '#a4c47a'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-22, -28); g.quadraticCurveTo(-10, -42, 8, -41); g.stroke();
@@ -73,7 +93,7 @@ export const WREN_LOOK: Look = {
 
 /** Weapons hang from the grip and point down the forearm. */
 export function makeWeaponTextures(s: Phaser.Scene) {
-  const W = (key: string, h: number, d: (g: Ctx) => void) => paint(s, key, 100, h, (g) => { g.translate(50, h * 0.16); d(g); }, 3);
+  const W = (key: string, h: number, d: (g: Ctx) => void) => { if (s.textures.exists(key)) return; paint(s, key, 100, h, (g) => { g.translate(50, h * 0.16); d(g); }, 3); refine(s, key, 3, 'rgba(255,255,255,1)', 0.9); };
   W('wp_sword', 90, (g) => {
     g.fillStyle = '#5b3a2a'; g.fillRect(-1.8, -9, 3.6, 13); g.fillStyle = '#e8a94e'; blob(g, 0, -10, 2.8); g.beginPath(); g.moveTo(-8, 3); g.quadraticCurveTo(0, 8, 8, 3); g.lineTo(7, 6); g.quadraticCurveTo(0, 10, -7, 6); g.fill();
     const gr = g.createLinearGradient(-4, 0, 4, 0); gr.addColorStop(0, '#8fa3c4'); gr.addColorStop(0.5, '#f4f8ff'); gr.addColorStop(1, '#6b7d9e'); g.fillStyle = gr; poly(g, [-3.4, 7, 3.4, 7, 2.6, 52, 0, 62, -2.6, 52]); g.fill();
