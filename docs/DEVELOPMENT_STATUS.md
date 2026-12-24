@@ -1,0 +1,36 @@
+# Development status
+
+Version 1.1.0, 24 December 2026. Complete from the first room to all three endings, and tested by scripts.
+
+## Built
+- 25 environments, 104 rooms, one continuous road from Whispering Woods to The Last Realm.
+- 25 bosses with three phases each. The twenty in Chapters 2 to 5 share one engine: five body types, 24 moves and five weaknesses, combined differently for each boss.
+- 13 enemy kinds, and six elemental variants that change damage, colour, death effect and behaviour.
+- 12 abilities, six weapons, seven equipment slots, 61 items, four skill paths.
+- Burning, chill and poison on the player. Lava, ice, wind, low gravity, vents, icicles, crumbling ledges, portals.
+- 60 quests, 28 townsfolk, 27 shrines with travel.
+- Crafting, Trial of Keepers, New Game Plus, five optional rules, three endings.
+- Composed music for every environment and every keeper. Saves from 0.1.0 onward should still load.
+
+## Not built
+- Townsfolk schedules. They stay in one place.
+- Chapters 2 to 5 share a four-room plan per environment. Layout, hazards, foes and scenery differ, but they are less individual than Chapter 1.
+
+## New in 1.1.0
+- Arrange Controls: move and resize every button, the joystick, health, hints, messages and boss health on a phone. Fixed or floating joystick. Kept in settings.
+- The second leap is available from the start. The Second Breath orb now makes it higher.
+- Down button on phones: steps off bridges, falls faster, plunges with Attack.
+
+## Tested by script
+- All 104 rooms open without errors (`node tools/smoke.mjs`).
+- 203 routes through Chapters 2 to 5 and every Chapter 1 route can be completed (`npm run reach`).
+- All 25 keepers can be fought, beaten and lead on to the next area (`node tools/campaign.mjs`, `node tools/bosses.mjs`).
+- Endings, New Game Plus, Trial, crafting, favours, afflictions, new abilities, saves and older saves (`node tools/systems.mjs`).
+- Touch controls on two emulated phones and a tablet (`node tools/touch.mjs`).
+- Arranging the controls (`node tools/layout.mjs`).
+- The desktop window, including saves after a restart, run on Linux.
+
+## Not tested
+- A person playing it. Difficulty is tuned against a scripted player only.
+- An Android phone, Mac or Windows PC. Frame rate on real hardware. A physical gamepad. Firefox and Safari.
+- The GitHub builds for Android, Windows and Mac have not been run yet. The iPhone build works and the app opens on a real iPhone.

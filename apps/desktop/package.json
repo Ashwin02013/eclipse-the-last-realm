@@ -1,0 +1,67 @@
+{
+  "name": "eclipse-the-last-realm",
+  "productName": "Eclipse",
+  "version": "1.0.0",
+  "description": "Eclipse: The Last Realm",
+  "author": "Hawk",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "win": "electron-builder --win",
+    "mac": "electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.hawk.eclipse",
+    "productName": "Eclipse",
+    "icon": "icon.png",
+    "files": [
+      "main.cjs",
+      "www/**",
+      "icon.png"
+    ],
+    "publish": null,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Eclipse-Windows-Portable.exe"
+    },
+    "nsis": {
+      "artifactName": "Eclipse-Windows-Setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.games",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Eclipse-Mac.dmg"
+    }
+  }
+}

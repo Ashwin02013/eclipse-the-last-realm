@@ -1,0 +1,1 @@
+{ "appId": "com.hawk.eclipse", "appName": "Eclipse", "webDir": "www", "backgroundColor": "#04060b", "ios": { "contentInset": "never", "scrollEnabled": false } }

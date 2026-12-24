@@ -1,0 +1,8 @@
+{
+  "name": "eclipse-mobile",
+  "private": true,
+  "type": "module",
+  "scripts": { "prepare-apps": "node prepare.mjs" },
+  "dependencies": { "@capacitor/android": "9.2.1", "@capacitor/core": "9.2.1", "@capacitor/ios": "9.2.1", "@capacitor/preferences": "9.0.3" },
+  "devDependencies": { "@capacitor/cli": "9.2.1", "sharp": "^0.34.0" }
+}
