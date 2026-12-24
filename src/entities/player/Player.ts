@@ -4,7 +4,9 @@ import { run } from '../../core/RunState';
 import { bus } from '../../core/EventBus';
 import type { Affliction, Blow, BlowResult, Foe, World } from '../../core/World';
 import { FINISH, RIPOSTE, TRAIL, WEAPONS, type Strike } from '../../data/weapons';
+import { SURVIVAL, type Remedy } from '../../data/survival';
 import { audio } from '../../systems/audio/Audio';
+import { health } from '../../systems/combat/Health';
 import { flameDamage, incoming, playerDamage } from '../../systems/combat/Damage';
 import { Cell } from '../../systems/physics/Grid';
 import { clamp, overlap, rnd, type Rect } from '../../utils/math';
@@ -17,7 +19,7 @@ import { ITEMS } from '../../data/items';
 type Act =
   | { k: 'strike'; s: Strike; t: number; hit: Set<Foe>; fired: boolean; combo: number; charged: boolean; swung: boolean; beat?: number; victim?: Foe; sharp?: boolean }
   | { k: 'charge'; t: number; rang: boolean } | { k: 'guard'; t: number } | { k: 'heal'; t: number; done: boolean } | { k: 'cast'; t: number; done: boolean }
-  | { k: 'hurt'; t: number } | { k: 'rest'; t: number } | { k: 'dead'; t: number };
+  | { k: 'remedy'; item: Remedy; t: number; done: boolean; clicked: boolean } | { k: 'hurt'; t: number } | { k: 'rest'; t: number } | { k: 'dead'; t: number };
 
 
 export class Player {
@@ -46,7 +48,7 @@ export class Player {
   private ill: { k: Affliction; t: number; tick: number } | null = null;
   afflict(k: Affliction) { if (this.warded || !this.alive) return; if (!this.ill || this.ill.k !== k) { const n = { burn: 'Burning', chill: 'Chilled', venom: 'Poisoned' }[k]; this.w.fx.number(this.body.x, this.body.y - 100, n, { burn: '#ffa050', chill: '#a0e8ff', venom: '#b8e860' }[k]); } this.ill = { k, t: k === 'chill' ? 2.6 : 3.4, tick: 0.7 }; }
   private halo = { x: 0, y: 0, r: 640, color: 0x6a84a8, a: 0.42 };
-  bind(w: World) { this.w = w; this.ribbon = w.scene.add.graphics().setDepth(DEPTH.glow).setBlendMode('ADD'); this.wardIm = w.scene.add.image(0, 0, 'ring').setBlendMode('ADD').setTint(0xffb860).setDepth(DEPTH.glow).setScale(0.48).setVisible(false); }
+  bind(w: World) { this.w = w; this.backIm = w.scene.add.image(0, 0, 'wp_sword').setOrigin(0.5, 0.16).setDepth(DEPTH.player - 0.1).setVisible(false); this.ribbon = w.scene.add.graphics().setDepth(DEPTH.glow).setBlendMode('ADD'); this.wardIm = w.scene.add.image(0, 0, 'ring').setBlendMode('ADD').setTint(0xffb860).setDepth(DEPTH.glow).setScale(0.48).setVisible(false); }
   get body() { return this.motor.body; }
   get facing() { return this.motor.facing; }
   get alive() { return this.act?.k !== 'dead'; }
@@ -66,10 +68,11 @@ export class Player {
     this.attackBuf = take('attack') ? 0.18 : this.attackBuf - dt;
     const mv = { x: ok ? input.x : 0, y: ok ? input.y : 0, jumpPressed: take('jump'), jumpHeld: ok && input.isHeld('jump'), dodgePressed: take('dodge'), dropPressed: input.device === 'touch' && take('down'), dropHeld: ok && input.device === 'touch' && input.isHeld('down') };
     if (this.ill) { const s = this.ill; s.t -= dt; s.tick -= dt; m.chill = s.k === 'chill' ? 0.62 : 1; if (Math.random() < 0.2) fx.burst(s.k === 'burn' ? 'ember' : 'soul', b.x + rnd(-12, 12), b.y - rnd(10, 70), 1, { burn: 0xff8a30, chill: 0xa0e8ff, venom: 0xa8e050 }[s.k]); if (s.tick <= 0 && s.k !== 'chill') { s.tick = 0.7; this.lose(incoming(s.k === 'burn' ? 3 : 2)); this.flashT = 0.04; } if (s.t <= 0 || !this.alive) { this.ill = null; m.chill = 1; } }
-    this.ward -= dt; if (run.celestial > 0) { run.celestial -= dt; if (run.celestial <= 0) { fx.ring(b.x, b.y - 40, 200, 0xffe0a0, 500); audio.play('back'); } if (this.alive) d.hp = Math.min(run.maxHp, d.hp + 3.5 * dt); }
+    this.ward -= dt; if (run.celestial > 0) { run.celestial -= dt; if (run.celestial <= 0) { fx.ring(b.x, b.y - 40, 200, 0xffe0a0, 500); audio.play('back'); } if (this.alive) health.mend(3.5 * dt); } this.rush(dt);
     if (mv.dodgePressed && mv.y < -0.5 && d.abilities.step && d.energy >= 12 && m.dodge === 'none' && this.act?.k !== 'hurt' && this.shadowstep()) mv.dodgePressed = false;
     const flame = take('ability'), heal = take('heal'), swap = take('swap');
-    const guard = ok && input.isHeld('guard');
+    const guard = ok && input.isHeld('guard'), chord = heal && guard && input.device === 'pad'; let want: Remedy | null = take('adrenaline') || chord ? 'adrenaline' : null; if (take('medicine') && !want) want = 'medicine';
+    if (want) this.remedy(want);
 
     if (swap && !this.act && d.items.filter((i) => ITEMS[i].kind === 'weapon').length > 1) {
       const ws = d.items.filter((i) => ITEMS[i].kind === 'weapon'); d.equipped.weapon = ws[(ws.indexOf(d.equipped.weapon) + 1) % ws.length]; this.refreshWeapon(); audio.play('ui'); this.combo = 0;
@@ -77,7 +80,7 @@ export class Player {
     }
     // Dodge cancels anything but being hurt.
     const a = this.act;
-    if (mv.dodgePressed && a && (a.k === 'strike' || a.k === 'charge' || a.k === 'guard' || a.k === 'heal') && m.dodgeCd <= 0) this.act = null;
+    if (mv.dodgePressed && a && (a.k === 'strike' || a.k === 'charge' || a.k === 'guard' || a.k === 'heal' || a.k === 'remedy') && m.dodgeCd <= 0) this.act = null;
     if (m.dodge === 'none' && !this.act && ok) {
       if (this.attackBuf > 0 && !m.wall) this.beginStrike(mv.y > 0.5);
       else if (guard && b.grounded && this.guardCd <= 0) { this.act = { k: 'guard', t: 0 }; audio.play('ui', 0.4, 0.7); }
@@ -85,14 +88,14 @@ export class Player {
       else if (flame && d.abilities.ward && b.grounded && mv.y < -0.5) { if (d.energy >= 24) { d.energy -= 24; this.ward = 7; audio.play('shrine', 0.6, 1.5); fx.ring(b.x, b.y - 42, 90, 0xffc070, 400); fx.burst('ember', b.x, b.y - 42, 22, 0xffb050); } else audio.play('back'); }
       else if (flame && d.abilities.still && b.grounded && mv.y > 0.5) { if (d.energy >= 30) { d.energy -= 30; this.w.slow(4); audio.play('warn', 0.7, 0.5); fx.ring(b.x, b.y - 40, 520, 0xa0c8ff, 900); } else audio.play('back'); }
       else if (flame && d.abilities.flame) { if (d.energy >= run.flameCost) { d.energy -= run.flameCost; this.act = { k: 'cast', t: 0, done: false }; } else { audio.play('back'); fx.burst('dust', b.x + m.facing * 24, b.y - 48, 3, 0x888888); } }
-      else if (heal && b.grounded && d.flasks > 0 && d.hp < run.maxHp) { this.act = { k: 'heal', t: 0, done: false }; }
+      else if (heal && !chord && b.grounded && d.flasks > 0 && d.hp < run.maxHp) { this.act = { k: 'heal', t: 0, done: false }; }
     }
     if (flame && this.act?.k === 'guard' && d.abilities.celestial && run.charge >= 100) { run.charge = 0; run.celestial = 12; this.act = null; this.invuln = 0.8; audio.play('relic'); audio.play('brazier', 0.8); fx.flash(0xfff0c0, 0.7, 700); fx.ring(b.x, b.y - 40, 420, 0xffe0a0, 800); fx.burst('soul', b.x, b.y - 40, 60, 0xffe8b0); fx.shake(12); for (const s of [-1, 1]) shots.quake(b.x + s * 40, b.y, s, { dmg: 40, crit: false, knock: 400, poise: 60, kind: 'flame', guardBreak: true }, 0.8); }
     this.stepAct(dt, guard, mv.y);
     if (this.slamming) { if (b.grounded || !this.alive || this.act?.k === 'hurt' || m.dodge !== 'none') this.slamming = false; else { b.vx = 0; b.vy = Math.min(1250, b.vy + 5200 * dt); this.invuln = Math.max(this.invuln, 0.05); fx.burst('ember', b.x, b.y - 30, 1, 0xffa040); } }
 
     const c = this.act;
-    m.control = !c ? 1 : c.k === 'strike' ? (b.grounded ? 0 : 0.6) : c.k === 'charge' ? 0.35 : c.k === 'cast' && !b.grounded ? 0.5 : 0;
+    m.control = !c ? 1 : c.k === 'strike' ? (b.grounded ? 0 : 0.6) : c.k === 'charge' ? 0.35 : c.k === 'remedy' ? (c.item === 'medicine' ? 0.3 : 0) : c.k === 'cast' && !b.grounded ? 0.5 : 0;
     m.canJump = !c || (c.k === 'strike' && c.t > c.s.dur * c.s.off) || c.k === 'charge';
     m.canDodge = !c || c.k === 'charge';
     if (this.slamming) m.control = 0;
@@ -187,8 +190,19 @@ export class Player {
         if (a.t > 0.34) this.act = null; break;
       case 'heal':
         if (Math.random() < 0.3) fx.burst('soul', b.x + rnd(-20, 20), b.y - rnd(0, 20), 1, 0xffc070);
-        if (!a.done && a.t > this.healT * 0.72) { a.done = true; d.flasks--; const h = Math.round(run.maxHp * (run.skill('deep') ? 0.63 : 0.42)); d.hp = Math.min(run.maxHp, d.hp + h); audio.play('heal'); fx.number(b.x, b.y - 90, `+${h}`, '#9df0b0'); fx.ring(b.x, b.y - 40, 110, 0xffc070, 500); fx.burst('soul', b.x, b.y - 40, 24, 0xffd090); }
+        if (!a.done && a.t > this.healT * 0.72) { a.done = true; d.flasks--; const h = Math.round(run.maxHp * (run.skill('deep') ? 0.63 : 0.42)); health.mend(h); audio.play('heal'); fx.number(b.x, b.y - 90, `+${h}`, '#9df0b0'); fx.ring(b.x, b.y - 40, 110, 0xffc070, 500); fx.burst('soul', b.x, b.y - 40, 24, 0xffd090); }
         if (a.t > this.healT) this.act = null; break;
+      case 'remedy': {
+        const R = SURVIVAL[a.item], p = a.t / R.time;
+        if (a.item === 'adrenaline') { if (!a.clicked && p > R.at - 0.06) { a.clicked = true; audio.play('inject'); } } else if (!a.clicked && p > 0.2) { a.clicked = true; audio.play('linen'); }
+        if (!a.done && p >= R.at) {
+          a.done = true; const r = health.use(a.item); if (!r) { this.act = null; break; }
+          bus.emit('remedy:used', { item: a.item, ...r }); this.beat = 0;
+          if (a.item === 'medicine') { audio.play('heal', 0.5, 1.2); fx.number(b.x, b.y - 96, `+${Math.max(1, Math.round(r.gave))}`, '#a8f0c0', true); fx.burst('soul', b.x, b.y - 44, 12, 0xa8f0c0); }
+          else { audio.play('surge'); fx.number(b.x, b.y - 100, `${Math.round(r.now)} health`, '#ffc46a', true); fx.ring(b.x, b.y - 44, 190, 0xffa040, 600); fx.burst('ember', b.x, b.y - 44, 30, 0xffa040); fx.light.flash(b.x, b.y - 46, 420, 0xffa040, 0.8); }
+        }
+        if (p >= 1) { this.act = null; this.rested = R.cooldown; } break;
+      }
       case 'hurt': if (a.t > 0.3) this.act = null; break;
       case 'rest': if (a.t > 0.4 && (Math.abs(input.x) > 0.3 || input.isHeld('jump') || input.isHeld('attack')) && !this.frozen) this.act = null; break;
       case 'dead': break;
@@ -217,7 +231,7 @@ export class Player {
       const res = e.takeHit({ dmg, crit, dir: f, knock: a.s.knock, poise: a.s.poise * (last ? 2 : 1), kind: a.s.swing === 'plunge' ? 'plunge' : 'melee', guardBreak: this.wd.guardBreak || a.charged || a.s === RIPOSTE, x, y, lift: a.s.lift });
       if (res === 'blocked') this.w.futile('shield');
       if (res === 'immune') continue;
-      if (res === 'hit') { if (id === 'twins') { this.frenzy = Math.min(1, this.frenzy + 0.14); this.frenzyT = 1.5; } else if (id === 'greatsword') audio.play('slam', 0.3, 1.7); else if (id === 'spear') audio.play('spike', tip ? 0.5 : 0.25, 1.5); if (tip) fx.ring(x, y, 60, 0xa8d4ff, 220); if (a.victim) { fx.ring(x, y, 190, 0xfff0c0, 420); fx.burst('spark', x, y, 26, 0xffe6b0, f); fx.burst('soul', x, y, 14, 0xffd890); if (!e.alive) { const d = run.data; d.hp = Math.min(run.maxHp, d.hp + Math.round(run.maxHp * 0.05)); d.energy = Math.min(run.maxEnergy, d.energy + 10); fx.shake(6); } } }
+      if (res === 'hit') { if (id === 'twins') { this.frenzy = Math.min(1, this.frenzy + 0.14); this.frenzyT = 1.5; } else if (id === 'greatsword') audio.play('slam', 0.3, 1.7); else if (id === 'spear') audio.play('spike', tip ? 0.5 : 0.25, 1.5); if (tip) fx.ring(x, y, 60, 0xa8d4ff, 220); if (a.victim) { fx.ring(x, y, 190, 0xfff0c0, 420); fx.burst('spark', x, y, 26, 0xffe6b0, f); fx.burst('soul', x, y, 14, 0xffd890); if (!e.alive) { const d = run.data; health.mend(Math.round(run.maxHp * 0.05)); d.energy = Math.min(run.maxEnergy, d.energy + 10); fx.shake(6); } } }
       if (res === 'hit') { if (run.data.abilities.celestial && run.celestial <= 0) run.charge = Math.min(100, run.charge + (a.charged ? 9 : 4) * (this.wd.id === 'twins' ? 0.6 : 1)); run.data.energy = Math.min(run.maxEnergy, run.data.energy + (a.charged ? 7 : 4)); fx.stop(a.s.stop * (crit ? 1.4 : 1)); fx.shake(a.s.shake * (crit ? 1.4 : 1)); }
       if (a.s.swing === 'plunge') { b.vy = -660; b.grounded = false; this.motor.usedDouble = false; this.motor.usedDash = false; this.act = null; return; }
       if (b.grounded) b.vx = -f * (res === 'blocked' ? 210 : 40);
@@ -249,10 +263,32 @@ export class Player {
     }
     if (this.ward > 0) { this.ward = 0; this.invuln = 0.6; audio.play('block', 1, 1.4); fx.ring(b.x, b.y - 42, 130, 0xffb860); fx.burst('ember', b.x, b.y - 42, 26, 0xffb050); b.vx = dir * o.knock * 0.4; return 'blocked'; }
     if (o.effect) this.afflict(o.effect);
-    if (this.act?.k === 'strike' && this.wd.id === 'greatsword' && o.dmg < run.maxHp * 0.3) { const n = Math.round(incoming(o.dmg) * 0.65); if (run.data.hp > n) { audio.play('block', 0.7, 0.8); audio.play('hurt', 0.4); fx.burst('spark', b.x, b.y - 46, 10, 0xc8d8c0, -dir); this.flashT = 0.08; this.invuln = 0.5; this.lose(n); return 'hit'; } }
+    if (this.act?.k === 'strike' && this.wd.id === 'greatsword' && o.dmg < run.maxHp * 0.3) { const n = Math.round(incoming(o.dmg) * 0.65); if (health.effective > n) { audio.play('block', 0.7, 0.8); audio.play('hurt', 0.4); fx.burst('spark', b.x, b.y - 46, 10, 0xc8d8c0, -dir); this.flashT = 0.08; this.invuln = 0.5; this.lose(n); return 'hit'; } }
     this.hurt(incoming(o.dmg)); b.vx = dir * o.knock; b.vy = -270; b.grounded = false; m.facing = -dir as 1 | -1; return 'hit';
   }
-  private lose(n: number) { run.data.hp -= n; if (run.data.hp <= 0) this.fall(); }
+  /** Starts a treatment. Nothing leaves the bag until it takes hold, so a treatment that is broken off costs nothing. */
+  private remedy(k: Remedy) {
+    const { fx } = this.w, b = this.body, a = this.act; if (!this.alive || this.frozen || a?.k === 'remedy' || this.rested > 0) return;
+    if ((a && a.k !== 'guard') || !b.grounded || this.motor.dodge !== 'none') return;
+    const no = health.refuse(k); if (no) { audio.play('back'); fx.number(b.x, b.y - 96, no, '#c8c0b0'); this.rested = 0.3; return; }
+    this.act = { k: 'remedy', item: k, t: 0, done: false, clicked: false }; this.combo = 0; this.attackBuf = 0; b.vx *= 0.3; audio.play('linen', 0.5, 1.4); if (k === 'adrenaline') this.w.slow(SURVIVAL.adrenaline.slow, true);
+  }
+  private rested = 0; private beat = 0; private breath = 0; private held: Remedy | null = null; private backIm!: Phaser.GameObjects.Image;
+  /** While the bonus lasts: a heartbeat that slows as it runs out, and hard breathing under it. */
+  private rush(dt: number) {
+    this.rested -= dt; const had = run.data.bonus > 0; health.tick(dt); if (!had || !this.alive) return;
+    if (run.data.bonus <= 0) { audio.play('back', 0.6, 0.7); return; } const k = Math.min(1, health.left / 20);
+    this.beat -= dt; if (this.beat <= 0) { this.beat = 1.02 - 0.42 * k; audio.play('heart', 0.35 + 0.35 * k); } this.breath -= dt; if (this.breath <= 0) { this.breath = 2.7 - 0.8 * k; audio.play('breath', 0.16 + 0.12 * k); }
+    if (Math.random() < dt * 9 * k) this.w.fx.burst('ember', this.body.x + rnd(-14, 14), this.body.y - rnd(10, 74), 1, 0xffb050);
+  }
+  /** The weapon goes over the shoulder while the hands are busy, and comes back however the treatment ends. */
+  private hands() {
+    const a = this.act, T = a?.k === 'remedy' ? SURVIVAL[a.item].time : 0, want = a?.k === 'remedy' && a.t > 0.24 && a.t < T - 0.2 ? a.item : null, f = this.motor.facing;
+    if (want !== this.held) { if (this.held && a?.k !== 'remedy' && this.alive && this.lost) this.w.fx.number(this.body.x, this.body.y - 100, 'Broken off', '#c8c0b0'); this.held = want; if (want) this.rig.setWeapon(`wp_${want}`); else this.refreshWeapon(); }
+    this.lost = a?.k === 'remedy' && !a.done; this.backIm.setVisible(!!this.held); if (this.held) this.backIm.setTexture(`wp_${run.data.equipped.weapon}`).setPosition(this.rig.neck.x - f * 9, this.rig.neck.y - 4).setScale(0.345 * f, 0.345).setRotation(0.5 * f);
+  }
+  private lost = false;
+  private lose(n: number) { if (health.hurt(n)) this.fall(); }
   private hurt(n: number) {
     const { fx } = this.w, b = this.body; this.motor.cancelDodge(); this.act = { k: 'hurt', t: 0 }; this.invuln = 0.95; this.flashT = 0.1;
     audio.play('hurt'); fx.stop(0.07); fx.shake(9); fx.flash(0xb01838, 0.26, 240); fx.burst('ember', b.x, b.y - 44, 18, 0xff7040); this.lose(n);
@@ -286,6 +322,13 @@ export class Player {
       case 'guard': return [pose({ t: -5, h: 4, af: 64, ef: 62, w: 50, ab: 44, eb: 80, lf: 24, kf: 24, lb: -20, kb: 14, y: 4 }), 38];
       case 'cast': return [a.t < 0.12 ? pose({ t: -12, af: -20, ef: 60, ab: -40, eb: 60, lf: 20, lb: -18 }) : pose({ t: 16, ab: 92, eb: 2, af: -34, ef: 24, w: 10, lf: 32, kf: 22, lb: -30, y: 3 }), 40];
       case 'heal': return [pose({ t: 14, h: 16 - (a.done ? 30 : 0), af: 58, ef: 92, w: -100, ab: 56, eb: 90, lf: 84, kf: 96, lb: -14, kb: 84, y: 15 }), 16];
+      case 'remedy': {
+        const T = SURVIVAL[a.item].time, p = a.t / T, away = pose({ t: 6, h: 6, af: 158, ef: 70, w: 30, ab: 20, eb: 40, lf: 16, kf: 14, lb: -12, y: 2 }); if (a.t < 0.24 || a.t > T - 0.2) return [away, 22];
+        if (a.item === 'medicine') { const s = p > 0.24 && p < 0.86 ? Math.sin((p - 0.24) * 34) : 0; return [pose({ t: 14, h: 24, af: 44 + s * 13, ef: 74 + s * 12, w: 20, ab: 44, eb: 66, lf: 26, kf: 34, lb: -16, kb: 26, y: 5 }), 20]; }
+        const at = SURVIVAL.adrenaline.at; if (p < at - 0.09) return [pose({ t: 2, h: 18, af: 96, ef: 64, w: 20, ab: 40, eb: 70, lf: 22, kf: 20, lb: -18, kb: 14, y: 3 }), 14];
+        if (p < at + 0.14) return [pose({ t: 16, h: 28, af: 50, ef: 82, w: 16, ab: 42, eb: 68, lf: 26, kf: 32, lb: -18, kb: 24, y: 6 }), 46];
+        return [pose({ t: -10, h: -20, af: 20, ef: 30, w: 10, ab: -26, eb: 40, lf: 18, kf: 10, lb: -20, kb: 10, y: 0 }), 12];
+      }
       case 'hurt': return [pose({ t: -28, h: -16, af: -40, ef: 40, ab: 70, eb: 20, lf: 34, kf: 40, lb: -10, kb: 40, rot: -12 }), 34];
       case 'rest': return [pose({ t: 12, h: 14, af: 30, ef: 50, w: 10, ab: 40, eb: 40, lf: 88, kf: 92, lb: -4, kb: 92, y: 17 }), 9];
       case 'dead': return [keyed([[0, pose({ t: -20, rot: -8 })], [0.35, pose({ t: 26, h: 30, af: 10, ab: 10, lf: 70, kf: 110, lb: 20, kb: 100, y: 18 })], [0.95, pose({ t: 10, h: 10, af: 60, ef: 10, ab: 40, lf: 20, kf: 10, lb: 6, kb: 14, rot: 84, y: 30 })]], a.t), 20];
@@ -308,7 +351,7 @@ export class Player {
     const m = this.motor, b = m.body, [p, rate] = this.targetPose(dt), a = this.act;
     if (m.dodge === 'roll') { this.rig.cur = { ...this.rig.cur, rot: p.rot }; } else if (this.rig.cur.rot > 180) this.rig.cur.rot -= 360;
     this.rig.toward(p, rate, dt); this.rig.apply(b.x, b.y + 1, m.facing, this.wd.length, dt, this.squash);
-    this.drawRibbon(dt); this.rig.flash(this.flashT > 0 ? 0xffffff : null);
+    this.hands(); this.drawRibbon(dt); this.rig.flash(this.flashT > 0 ? 0xffffff : null);
     const blink = this.invuln > 0 && !m.invulnerable && a?.k !== 'dead' && this.act?.k !== 'guard' && run.data.hp < run.maxHp ? 0.55 + 0.45 * Math.sin(this.t * 40) : 1;
     const fade = a?.k === 'dead' ? clamp(1.7 - a.t, 0, 1) : 1; this.rig.setAlpha(blink * fade); this.scarf.draw(fade);
     this.light.x = b.x; this.light.y = b.y - 46; this.light.a = 0.72 * fade; this.halo.x = b.x; this.halo.y = b.y - 60;
@@ -323,5 +366,5 @@ export class Player {
     const c = TRAIL[this.wd.id], big = a?.k === 'strike' && (a.charged || !!a.victim); for (let i = 1; i < T.length; i++) { const p = T[i - 1], q = T[i], k = i / T.length, m = (u: number, v: number) => u + (v - u) * 0.45; g.fillStyle(c, 0.5 * k * k * (big ? 1.4 : 1)).fillPoints([{ x: m(p.hx, p.tx), y: m(p.hy, p.ty) }, { x: p.tx, y: p.ty }, { x: q.tx, y: q.ty }, { x: m(q.hx, q.tx), y: m(q.hy, q.ty) }] as Phaser.Math.Vector2[], true); g.lineStyle(big ? 4 : 2.4, 0xffffff, 0.85 * k).lineBetween(p.tx, p.ty, q.tx, q.ty); }
     if (this.frenzy > 0.3 && Math.random() < this.frenzy * 0.5) this.w.fx.burst('ember', this.rig.hand.x, this.rig.hand.y, 1, 0xffa060);
   }
-  destroy() { this.ribbon.destroy(); this.wardIm.destroy(); this.rig.destroy(); this.scarf.destroy(); this.heart.destroy(); }
+  destroy() { this.backIm.destroy(); this.ribbon.destroy(); this.wardIm.destroy(); this.rig.destroy(); this.scarf.destroy(); this.heart.destroy(); }
 }

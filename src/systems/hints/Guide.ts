@@ -3,7 +3,7 @@ import { run } from '../../core/RunState';
 import type { Foe, Futile } from '../../core/World';
 import { ENVS, glyphs } from '../../data/realm';
 import type { Player } from '../../entities/player/Player';
-import { objective } from '../../ui/MapView';
+import { doorTo, objective } from '../../ui/MapView';
 import { ui } from '../../ui/UI';
 import { Cell } from '../physics/Grid';
 import { envOf, needs } from '../world/Areas';
@@ -33,11 +33,8 @@ const FIRST: Record<string, string> = {
 /** The room and object that carry an id. */
 function find(id: string): [RoomDef, RoomObject] | null { for (const r of Object.values(ROOMS)) { const o = r.objects.find((q) => q.props.id === id && q.type !== 'gate' && q.type !== 'exit'); if (o) return [r, o]; } return null; }
 const mid = (o: RoomObject): Look => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 });
-/** First door on the shortest way from one room to another. */
-function door(from: string, to: string): RoomObject | null {
-  const seen = new Set([from]); let q: [string, RoomObject][] = ROOMS[from].objects.filter((o) => o.type === 'exit').map((o) => [String(o.props.to), o]);
-  while (q.length) { const next: typeof q = []; for (const [id, first] of q) { if (id === to) return first; if (seen.has(id) || !ROOMS[id]) continue; seen.add(id); for (const o of ROOMS[id].objects) if (o.type === 'exit') next.push([String(o.props.to), first]); } q = next; } return null;
-}
+const door = doorTo;
+const KEEPER: Record<string, string> = { stag: 'the Hollow Stag', guardian: 'the Fallen Guardian', devourer: 'the Cave Devourer', sentinel: 'the Ruin Sentinel', warden: 'the Shadow Warden' };
 
 /** Watches for a player who keeps trying something that cannot work, and explains what would. */
 export class Guide {
@@ -114,6 +111,12 @@ export class Guide {
   }
   private boss(id: string): Advice {
     const e = ENVS.find((q) => q.id === id), tip = e ? WEAK[e.boss.weak as keyof typeof WEAK] : FIRST[id]; return { lines: [`${e ? e.boss.name : 'This keeper'} is strong, but there is a way.`, tip, `Raise ${k('guard')} just as a blow lands to parry it. That opens any keeper for a moment. Drink with ${k('heal')} when you are far away from it, not beside it.`], look: null };
+  }
+  /** The next step in a few words for the screen, and in full for the map. */
+  next(): { short: string; full: string } | null {
+    const g = objective(); if (!g) return null; const r = ROOMS[g.room], o = r.objects.find((q) => q.type === g.type && (!g.id || q.props.id === g.id)); if (!o) return null; const e = envOf(r.id), here = r.id === this.w.room.id;
+    const what = g.type === 'ember' ? 'Take the glowing ember' : g.type === 'brazier' ? 'Light the fire bowl' : g.type === 'lantern' ? 'Light the old lantern' : g.type === 'glyph' ? (o.props.look === 'lever' ? 'Strike the lever' : 'Strike the glowing mark') : g.type === 'key' ? 'Find the key' : g.type === 'chime' ? 'Strike the bells in the carved order' : g.type === 'exit' ? 'Climb to the high opening' : `Defeat ${KEEPER[g.type] ?? e?.boss.name ?? 'the keeper'}`;
+    const place = here ? this.toward(mid(o)) : `in ${r.title}`; let way = here ? `It is ${place}.` : ''; if (!here) { const s = this.where(r, o)[0]; way = s.slice(s.indexOf('. ') + 2) + '.'; } return { short: `${what} ${place}`, full: `${what} ${place}. ${way}${g.type === 'brazier' || g.type === 'lantern' ? ` Face it and use ${k('ability')}.` : ''}` };
   }
   /** The next step of the story. */
   private lost(): Advice {

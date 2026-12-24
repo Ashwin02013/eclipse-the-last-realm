@@ -6,6 +6,7 @@ import type { Lighting } from '../effects/Lighting';
 import type { Input } from '../systems/input/Input';
 import type { Rect } from '../utils/math';
 import type { Shots } from '../systems/combat/Shots';
+import type { Tier } from '../data/survival';
 import type { Player } from '../entities/player/Player';
 
 /** A blow landing on an enemy. */
@@ -33,9 +34,11 @@ export interface World {
   /** Something the player just tried cannot work. The guide counts these. */
   futile(what: Futile): void;
   dropGlints(x: number, y: number, n: number): void;
+  /** Called once for each foe that dies. */
+  reward(tier: Tier, x: number, y: number): void;
   onPlayerDeath(): void;
   /** Slow every foe and hazard for a moment. */
-  slow(sec: number): void;
+  slow(sec: number, quiet?: boolean): void;
   /** Is this spot inside the light of a burning lantern? */
   lit(x: number, y: number): boolean;
   /** Run something after this many simulated seconds. Pauses with the game. */

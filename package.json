@@ -1,6 +1,6 @@
 {
   "name": "eclipse-the-last-realm",
-  "version": "1.4.1",
+  "version": "1.5.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "wings": "esbuild tools/check-wings.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/wings.mjs --log-level=warning && node node_modules/.cache/wings.mjs",
     "measure": "esbuild tools/measure.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/measure.mjs --log-level=warning && node node_modules/.cache/measure.mjs",
+    "trail": "esbuild tools/check-trail.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/trail.mjs --log-level=warning && node node_modules/.cache/trail.mjs",
     "reach": "esbuild tools/check-reach.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/reach.mjs --log-level=warning && node node_modules/.cache/reach.mjs"
   },
   "dependencies": {

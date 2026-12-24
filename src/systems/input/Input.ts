@@ -1,20 +1,20 @@
 import { clamp } from '../../utils/math';
 
-export const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'guard', 'dodge', 'ability', 'heal', 'swap', 'interact', 'inventory', 'map', 'pause', 'hint'] as const;
+export const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'guard', 'dodge', 'ability', 'heal', 'swap', 'interact', 'inventory', 'map', 'pause', 'hint', 'medicine', 'adrenaline'] as const;
 export type Action = (typeof ACTIONS)[number];
 export const ACTION_LABEL: Record<Action, string> = {
   left: 'Move left', right: 'Move right', up: 'Look up / climb', down: 'Crouch / drop', jump: 'Jump', attack: 'Attack', guard: 'Block / parry', dodge: 'Dodge',
-  ability: 'Flame', heal: 'Drink draught', swap: 'Swap weapon', interact: 'Interact', inventory: 'Satchel', map: 'Map', pause: 'Pause', hint: 'Hint',
+  ability: 'Flame', heal: 'Drink draught', swap: 'Swap weapon', interact: 'Interact', inventory: 'Satchel', map: 'Map', pause: 'Pause', hint: 'Hint', medicine: 'Use medicine', adrenaline: 'Inject adrenaline',
 };
 export type Bindings = Record<Action, string[]>;
 export const DEFAULT_KEYS: Bindings = {
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], jump: ['Space', ''], attack: ['Mouse0', 'KeyJ'], guard: ['Mouse2', 'KeyK'],
-  dodge: ['ShiftLeft', 'KeyL'], ability: ['KeyQ', 'KeyU'], heal: ['KeyF', 'KeyH'], swap: ['KeyR', ''], interact: ['KeyE', 'Enter'], inventory: ['Tab', 'KeyI'], map: ['KeyM', ''], pause: ['Escape', 'KeyP'], hint: ['KeyG', ''],
+  dodge: ['ShiftLeft', 'KeyL'], ability: ['KeyQ', 'KeyU'], heal: ['KeyF', 'KeyH'], swap: ['KeyR', ''], interact: ['KeyE', 'Enter'], inventory: ['Tab', 'KeyI'], map: ['KeyM', ''], pause: ['Escape', 'KeyP'], hint: ['KeyG', ''], medicine: ['Digit1', 'KeyZ'], adrenaline: ['Digit2', 'KeyX'],
 };
-const PAD: Partial<Record<Action, number[]>> = { jump: [0], attack: [2], guard: [6, 4], dodge: [1, 5], ability: [3], heal: [12], swap: [13], interact: [15], inventory: [8], map: [14], pause: [9], hint: [11] };
-const PAD_LABEL: Partial<Record<Action, string>> = { jump: 'A', attack: 'X', guard: 'LT', dodge: 'B', ability: 'Y', heal: 'D-pad Up', swap: 'D-pad Down', interact: 'D-pad Right', inventory: 'View', map: 'D-pad Left', pause: 'Menu', hint: 'Right stick click', left: 'Left stick', right: 'Left stick', up: 'Left stick', down: 'Left stick' };
+const PAD: Partial<Record<Action, number[]>> = { jump: [0], attack: [2], guard: [6, 4], dodge: [1, 5], ability: [3], heal: [12], swap: [13], interact: [15], inventory: [8], map: [14], pause: [9], hint: [11], medicine: [10] };
+const PAD_LABEL: Partial<Record<Action, string>> = { jump: 'A', attack: 'X', guard: 'LT', dodge: 'B', ability: 'Y', heal: 'D-pad Up', swap: 'D-pad Down', interact: 'D-pad Right', inventory: 'View', map: 'D-pad Left', pause: 'Menu', hint: 'Right stick click', medicine: 'Left stick click', adrenaline: 'LT and D-pad Up', left: 'Left stick', right: 'Left stick', up: 'Left stick', down: 'Left stick' };
 
-const TOUCH_LABEL: Partial<Record<Action, string>> = { left: 'Stick left', right: 'Stick right', up: 'Stick up', down: 'Down', jump: 'Jump', attack: 'Attack', guard: 'Shield', dodge: 'Dodge', ability: 'Flame', heal: 'Draught', swap: 'Swap', interact: 'Tap', inventory: 'Satchel', map: 'Map', pause: 'Pause', hint: 'Hint' };
+const TOUCH_LABEL: Partial<Record<Action, string>> = { left: 'Stick left', right: 'Stick right', up: 'Stick up', down: 'Down', jump: 'Jump', attack: 'Attack', guard: 'Shield', dodge: 'Dodge', ability: 'Flame', heal: 'Draught', swap: 'Swap', interact: 'Tap', inventory: 'Satchel', map: 'Map', pause: 'Pause', hint: 'Hint', medicine: 'Medicine', adrenaline: 'Adrenaline' };
 
 export function keyName(code: string): string {
   if (!code) return '—';

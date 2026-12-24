@@ -1,3 +1,4 @@
+import { SURVIVAL } from '../../data/survival';
 import type Phaser from 'phaser';
 import { DEPTH } from '../../core/GameConfig';
 import { bus } from '../../core/EventBus';
@@ -92,12 +93,13 @@ export abstract class Enemy<S extends string> implements Foe {
   protected onStagger() { /* species react in their own poses */ }
   onParried() { this.exposed = true; this.stagger = this.def.poise > 100 ? 2.4 : 1.5; this.poise = this.def.poise; this.onStagger(); this.body.vx = -this.facing * 160; }
   ignite() { if (!this.alive) return; this.burn = run.skill('wild') ? 6 : 3; this.burnTick = 0.5; }
+  private paid = false;
   protected die() {
     if (!this.alive) return; this.alive = false; const b = this.body, { fx } = this.w; audio.play('die'); fx.burst('soul', b.x, b.cy, 22, 0xc080ff); fx.burst('shard', b.x, b.cy, 10, 0x4a3a50); fx.light.flash(b.x, b.cy, 260, 0xc080ff, 0.9);
     if (this.burn > 0 && run.skill('burst')) this.w.after(0.12, () => this.w.shots.blast(b.x, b.cy, 130, { dmg: 26 * run.flameBonus, crit: false, knock: 240, poise: 30, kind: 'flame', guardBreak: false }, 0xff8a30));
     if (this.trait === 'ember') this.w.shots.fire(b.x, b.y, 0.5, this.def.damage * 0.5, 2.2); if (this.trait === 'venom') this.w.shots.mine(b.x, b.y - 40, 0.7, this.def.damage * 0.6); if (this.trait === 'frost') for (const s of [-1, 1]) this.w.shots.lob(b.x, b.y - 40, s * 200, -300, this.def.damage * 0.5);
     const mat = CHAPTER_MAT[this.chapter]; if (mat && Math.random() < (this.def.poise > 60 ? 0.8 : 0.34)) { run.data.mats[mat] = (run.data.mats[mat] ?? 0) + 1; this.w.fx.number(b.x, b.y - b.h - 40, `+1 ${MAT_NAME[mat]}`, '#ffe8b0'); }
-    run.data.kills++; this.w.dropGlints(b.x, b.cy, Math.round(this.def.glints * (1 + run.stat('glint')))); gainXp(this.def.xp); bus.emit('enemy:killed', { kind: this.kind }); this.bar.clear(); this.mark.setVisible(false);
+    run.data.kills++; if (!this.paid) { this.paid = true; this.w.reward(this.title ? 'elite' : SURVIVAL.strong.includes(this.kind) ? 'strong' : 'normal', b.x, b.cy); } this.w.dropGlints(b.x, b.cy, Math.round(this.def.glints * (1 + run.stat('glint')))); gainXp(this.def.xp); bus.emit('enemy:killed', { kind: this.kind }); this.bar.clear(); this.mark.setVisible(false);
   }
   step(dt: number) {
     this.t += dt; this.stT += dt; this.flashT -= dt; this.cooldown -= dt; this.showBar -= dt; this.poise = Math.min(this.def.poise, this.poise + this.def.poise * 0.16 * dt);

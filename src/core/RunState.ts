@@ -8,6 +8,8 @@ export interface RunData {
   slot: number; mode: ModeId; playtime: number; savedAt: number;
   room: string; x: number; y: number;
   checkpoint: { room: string; x: number; y: number };
+  /** What adrenaline has lent on top of normal health, and the seconds before it starts to drain. */
+  bonus: number; bonusT: number; medicine: number; adrenaline: number;
   hp: number; baseHp: number; energy: number; baseEnergy: number;
   xp: number; level: number; glints: number; flasks: number; maxFlasks: number;
   abilities: { flame: boolean; double: boolean; breath: boolean; wall: boolean; slam: boolean; ward: boolean; step: boolean; celestial: boolean; glide: boolean; cinder: boolean; still: boolean };
@@ -38,7 +40,7 @@ export function newRun(slot: number, mode: ModeId): RunData {
   const f = MODES[mode].flasks;
   return {
     slot, mode, playtime: 0, savedAt: 0, room: 'glade', x: 0, y: 0, checkpoint: { room: 'glade', x: 0, y: 0 },
-    hp: 100, baseHp: 100, energy: 60, baseEnergy: 60, xp: 0, level: 1, glints: 0, flasks: f, maxFlasks: f,
+    bonus: 0, bonusT: 0, medicine: 0, adrenaline: 0, hp: 100, baseHp: 100, energy: 60, baseEnergy: 60, xp: 0, level: 1, glints: 0, flasks: f, maxFlasks: f,
     abilities: { flame: false, double: true, breath: false, wall: false, slam: false, ward: false, step: false, celestial: false, glide: false, cinder: false, still: false }, mats: {}, cycle: 0, mods: [], trial: null, carried: 0, items: ['sword'], temper: {},
     equipped: { weapon: 'sword', helm: null, armour: null, gloves: null, boots: null, ring: null, charm: null }, skills: [], flags: {}, quests: {}, explored: {}, areas: {}, kills: 0, deaths: 0,
   };
@@ -83,7 +85,7 @@ export const run = new RunHolder();
 /** New Game Plus: the road starts over, and you keep what you are. */
 export function nextCycle(d: RunData): RunData {
   const n = newRun(d.slot, d.mode), keep = Object.fromEntries(Object.entries(d.flags).filter(([k]) => k.startsWith('bought_') || k.startsWith('end_')));
-  return { ...n, playtime: d.playtime, baseHp: d.baseHp, baseEnergy: d.baseEnergy, xp: d.xp, level: d.level, glints: d.glints, maxFlasks: d.maxFlasks, flasks: d.maxFlasks, abilities: { ...d.abilities }, mats: { ...d.mats }, cycle: d.cycle + 1, mods: d.mods, items: d.items, temper: d.temper, equipped: { ...d.equipped }, skills: d.skills, carried: d.carried + 2 * BOSS_FLAGS.filter((b) => d.flags[b]).length, flags: keep, kills: d.kills, deaths: d.deaths };
+  return { ...n, playtime: d.playtime, baseHp: d.baseHp, baseEnergy: d.baseEnergy, xp: d.xp, level: d.level, glints: d.glints, maxFlasks: d.maxFlasks, flasks: d.maxFlasks, abilities: { ...d.abilities }, mats: { ...d.mats }, medicine: d.medicine, adrenaline: d.adrenaline, cycle: d.cycle + 1, mods: d.mods, items: d.items, temper: d.temper, equipped: { ...d.equipped }, skills: d.skills, carried: d.carried + 2 * BOSS_FLAGS.filter((b) => d.flags[b]).length, flags: keep, kills: d.kills, deaths: d.deaths };
 }
 const TRIAL_GEAR: [at: number, slot: Exclude<Slot, 'weapon'>, item: string][] = [
   [0, 'armour', 'barkmail'], [0, 'boots', 'voidboots'], [2, 'helm', 'cinderhelm'], [3, 'ring', 'mossward'], [5, 'gloves', 'mitts'], [6, 'charm', 'furnaceheart'], [8, 'armour', 'obsidianplate'], [10, 'gloves', 'regentgloves'], [11, 'helm', 'wolfhood'], [14, 'charm', 'heartofice'], [15, 'armour', 'gravecoat'], [17, 'helm', 'pearlcrown'], [19, 'ring', 'bloodband'], [20, 'gloves', 'galecloak'], [22, 'helm', 'starcrown'], [23, 'armour', 'noonmail'], [24, 'ring', 'noonring'],

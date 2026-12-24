@@ -6,7 +6,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
   thornling: { name: 'Thornling', hp: 34, damage: 11, poise: 18, xp: 11, glints: 5, sight: 330, speed: 55, chase: 150, w: 46, h: 36 },
   hollow: { name: 'Hollow Soldier', hp: 130, damage: 20, poise: 80, xp: 24, glints: 11, sight: 430, speed: 60, chase: 140, w: 34, h: 82 },
   gloomwing: { name: 'Gloomwing', hp: 30, damage: 12, poise: 10, xp: 15, glints: 7, sight: 470, speed: 80, chase: 190, w: 40, h: 34 },
-  brute: { name: 'Bramble Brute', hp: 340, damage: 28, poise: 200, xp: 85, glints: 45, sight: 400, speed: 42, chase: 95, w: 74, h: 128 },
+  brute: { name: 'Bramble Brute', hp: 440, damage: 28, poise: 200, xp: 85, glints: 45, sight: 400, speed: 42, chase: 95, w: 74, h: 128 },
   burrower: { name: 'Burrower', hp: 70, damage: 18, poise: 26, xp: 36, glints: 17, sight: 420, speed: 60, chase: 170, w: 56, h: 44 },
   spore: { name: 'Sporecap', hp: 64, damage: 14, poise: 30, xp: 32, glints: 15, sight: 460, speed: 0, chase: 0, w: 48, h: 62 },
   watcher: { name: 'Watcher', hp: 72, damage: 20, poise: 26, xp: 42, glints: 20, sight: 560, speed: 40, chase: 90, w: 46, h: 46 },

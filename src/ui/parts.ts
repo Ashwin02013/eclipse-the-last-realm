@@ -1,6 +1,8 @@
 import { run } from '../core/RunState';
 import { ITEMS, STAT_NAMES, type Slot, type Stats } from '../data/items';
 import { MATS } from '../data/realm';
+import { REMEDY, SURVIVAL, type Remedy } from '../data/survival';
+import { health } from '../systems/combat/Health';
 import type { Input } from '../systems/input/Input';
 
 export const ICON: Record<string, string> = {
@@ -10,18 +12,21 @@ export const ICON: Record<string, string> = {
   ward: '<path d="M12 3 5 6v6c0 5 3 8 7 9 4-1 7-4 7-9V6z"/>', step: '<path d="M4 12h9M10 7l5 5-5 5M18 5v14"/>', celestial: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
   flame: '<path d="M12 21c-4 0-7-3-7-7 0-3 2-5 3-7 1 2 2 2 2 2 0-3 1-5 3-7 0 4 6 7 6 12 0 4-3 7-7 7z"/><path d="M12 21c-2 0-3-1-3-3s2-3 3-5c1 2 3 3 3 5s-1 3-3 3z"/>', double: '<path d="M6 13l6-6 6 6M6 19l6-6 6 6"/>', wall: '<path d="M18 3v18M6 20c0-4 4-4 4-8s4-4 4-8M14 4h-4M14 4v4"/>',
 };
+ICON.medicine = REMEDY.medicine.icon; ICON.adrenaline = REMEDY.adrenaline.icon;
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const pct = (a: number, b: number) => `calc(${Math.max(0, Math.min(1, a / b)) * 100}% - 4px)`;
 export function vitals(input: Input) {
   const d = run.data, hot = d.energy >= run.flameCost, w = d.equipped.weapon;
-  const key = [Math.round(d.hp), run.maxHp, Math.round(d.energy * 2), run.maxEnergy, d.xp, d.level, d.flasks, d.maxFlasks, d.glints, w, hot, JSON.stringify(d.abilities), Math.floor(run.charge), Math.ceil(run.celestial), d.trial ? Math.floor(d.playtime) : 0, input.device, input.label('ability'), input.label('attack')].join();
+  const key = [Math.round(d.hp), Math.round(d.bonus * 2), Math.ceil(health.left), d.medicine, d.adrenaline, health.refuse('medicine'), health.refuse('adrenaline'), run.maxHp, Math.round(d.energy * 2), run.maxEnergy, d.xp, d.level, d.flasks, d.maxFlasks, d.glints, w, hot, JSON.stringify(d.abilities), Math.floor(run.charge), Math.ceil(run.celestial), d.trial ? Math.floor(d.playtime) : 0, input.device, input.label('ability'), input.label('attack')].join();
   const kit = () => `<div>${icon(w)}${input.label('attack')}</div>${d.abilities.flame ? `<div class="${hot ? 'hot' : 'no'}">${icon('flame')}${input.label('ability')}</div>` : ''}${d.abilities.double ? `<div>${icon('double')}Twice</div>` : ''}${d.abilities.wall ? `<div>${icon('wall')}Climb</div>` : ''}${d.abilities.slam ? `<div>${icon('slam')}Slam</div>` : ''}${d.abilities.ward ? `<div>${icon('ward')}Ward</div>` : ''}${d.abilities.step ? `<div>${icon('step')}Step</div>` : ''}${d.abilities.still ? `<div class="${d.energy >= 30 ? 'hot' : 'no'}">${icon('still')}Still</div>` : ''}${d.abilities.glide ? `<div>${icon('glide')}Glide</div>` : ''}${d.abilities.celestial ? `<div class="${run.celestial > 0 || run.charge >= 100 ? 'hot' : 'no'}">${icon('celestial')}${run.celestial > 0 ? Math.ceil(run.celestial) : `${Math.floor(run.charge)}%`}</div>` : ''}`;
   return {
     key,
-    html: () => `<div class="vit"><div class="sun"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="30" fill="#070b14"/><circle cx="37" cy="37" r="32" fill="none" stroke="rgba(233,189,126,.25)" stroke-width="3"/><circle class="xp" cx="37" cy="37" r="32" fill="none" stroke="#ff9d47" stroke-width="3.5" stroke-dasharray="201" transform="rotate(-90 37 37)"/></svg><b></b></div><div class="bars"><div class="bar hp"><i class="lag"></i><i class="fill"></i></div><div class="bar en"><i class="fill"></i></div><div class="sub"><span class="flasks"></span><span class="gl"></span></div></div></div><div class="kit"></div>`,
+    html: () => `<div class="vit"><div class="sun"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="30" fill="#070b14"/><circle cx="37" cy="37" r="32" fill="none" stroke="rgba(233,189,126,.25)" stroke-width="3"/><circle class="xp" cx="37" cy="37" r="32" fill="none" stroke="#ff9d47" stroke-width="3.5" stroke-dasharray="201" transform="rotate(-90 37 37)"/></svg><b></b></div><div class="bars"><div class="hpr"><div class="bar hp"><i class="lag"></i><i class="fill"></i><em></em></div><div class="bar bx"><i class="fill"></i><em></em></div></div><div class="bar en"><i class="fill"></i></div><div class="sub"><span class="flasks"></span><span class="gl"></span><span class="bag"></span></div></div></div><div class="kit"></div>`,
     patch: (el: HTMLElement) => {
       const q = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!; q('.sun b').textContent = String(d.level); q('.xp').setAttribute('stroke-dashoffset', String(201 * (1 - d.xp / run.xpNeeded())));
       q('.hp').style.width = `${170 + run.maxHp * 1.05}px`; q('.en').style.width = `${120 + run.maxEnergy * 1.1}px`; q('.hp .fill').style.width = q('.hp .lag').style.width = pct(d.hp, run.maxHp); q('.en .fill').style.width = pct(d.energy, run.maxEnergy);
+      q('.hp em').textContent = `${Math.max(d.hp > 0 ? 1 : 0, Math.round(d.hp))} / ${run.maxHp}`; const on = d.bonus > 0; q('.bx').classList.toggle('on', on); el.classList.toggle('rush', on); q('.bx').style.width = on ? `${Math.min(190, Math.max(96, run.maxHp * 0.525))}px` : '0px'; q('.bx .fill').style.width = pct(d.bonus, health.bonusMax); q('.bx em').textContent = on ? `+${Math.ceil(d.bonus)}  ${Math.ceil(health.left)}s` : '';
+      q('.bag').innerHTML = (['medicine', 'adrenaline'] as Remedy[]).filter((k) => d[k] > 0 || run.has(`had_${k}`)).map((k) => `<b class="${k} ${health.refuse(k) ? 'no' : ''}">${icon(k)}${d[k]}<small>/${SURVIVAL[k].limit}</small>${input.device === 'touch' ? '' : `<kbd>${input.label(k)}</kbd>`}</b>`).join('');
       q('.flasks').innerHTML = Array.from({ length: d.maxFlasks }, (_, i) => `<i class="${i < d.flasks ? 'on' : ''}"></i>`).join(''); q('.gl').textContent = d.trial ? `Keeper ${d.trial.i + 1} of 25, ${clock(d.playtime)}` : String(d.glints); el.classList.toggle('low', d.hp < run.maxHp * 0.28); q('.kit').innerHTML = kit();
     },
   };

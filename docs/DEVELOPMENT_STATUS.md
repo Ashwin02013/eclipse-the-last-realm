@@ -1,6 +1,6 @@
 # Development status
 
-Version 1.4.1, 24 December 2026. Complete from the first room to all three endings, and tested by scripts.
+Version 1.5.2, 24 December 2026. Complete from the first room to all three endings, and tested by scripts.
 
 ## Built
 - 25 environments, 154 rooms, one continuous road from Whispering Woods to The Last Realm.
@@ -15,6 +15,24 @@ Version 1.4.1, 24 December 2026. Complete from the first room to all three endin
 ## Not built
 - Townsfolk schedules. They stay in one place.
 - Chapters 2 to 5 share a six-room plan per environment. Layout, hazards, foes and scenery differ, but they are less individual than Chapter 1.
+
+## New in 1.5.2
+- Red arrows turn you round when you walk away from the next goal, seven blocks or more, and go when you turn back. They follow the real road through a room (`src/systems/hints/Steps.ts`), not a straight line. Settings has a switch for them. They rest during boss fights, closed rings and the Trial.
+- `npm run trail` replays 617 real routes to prove they stay quiet on the right road. `tools/arrows.mjs` plays them.
+
+## New in 1.5.1
+- The map always marks the next goal. Before, the green diamond vanished when you had been in the right room but not yet near the thing itself. `tools/next.mjs` checks all 78 steps of the story.
+- "Next" says in words what to do: under the health bar on entering a room, on the map with directions, and on the pause screen.
+- The Bramble Brute has a second half: it rages, leaps, throws brambles, bursts thorns at anyone behind it or swinging without pause, and cannot be kept off balance.
+- Difficulty can be changed during a game, from Settings on the pause screen.
+
+## New in 1.5.0: medicine and adrenaline
+- Every number is in `src/data/survival.ts`: healing, the 75 threshold, the bonus and how it drains, times, limits, drop chances, which foes are strong.
+- `src/systems/combat/Health.ts` is the only place that works out the player's health. Normal health is `hp`; what adrenaline lends is `bonus`, and it takes blows first.
+- At 100 maximum health the figures are exactly 20, 75, 100 and 150. With more health (levels, vessels, armour) they grow by the same share. Set `scale: false` for the fixed figures.
+- Kills pay once: any creature may give medicine, strong ones may give adrenaline, champions and keepers always do.
+- An item is spent only when it takes hold. A blow or a dodge breaks the treatment off and the item stays in the bag.
+- `src/ui/CloseUp.ts` draws the first-person window. `tools/remedies.mjs` plays every rule with real key presses.
 
 ## New in 1.4.1
 - Every skill has a short film beside it on the skills screen, played without the skill and then with it. `tools/film.mjs` records them in the real game into `public/skills`; run it again when the art or the fighting changes.

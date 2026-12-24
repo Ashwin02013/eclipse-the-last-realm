@@ -75,6 +75,11 @@ export const SFX: Record<string, () => string> = {
   victory: () => render(5, chord([147, 220, 294, 370, 440, 587, 740, 880], 0.22, 1.9), 0.75),
   defeat: () => render(3.6, chord([294, 277, 220, 147], 0.4, 1.3), 0.7),
   thunder: () => { const n = hiss((t) => 0.1 * exp(-t * 1.4) + 0.012); let r = 1; return render(3, (t, i) => { if (i % 900 === 0) r = 0.4 + Math.random(); return n(t) * r * env(t, 0.04, 0.8); }, 0.8); },
+  linen: () => { const n = hiss((t) => 0.16 + 0.12 * sin(t * 30), true), m = hiss((t) => 0.2 + 0.1 * sin(t * 19)); return render(0.95, (t) => (n(t) * 0.7 + m(t) * 0.5) * Math.max(0, sin(t * 13)) * exp(-t * 0.7) * Math.min(1, t * 20), 0.32); },
+  inject: () => { const c = hiss(() => 0.7, true), h = hiss((t) => 0.5 - t * 0.5, true), b = bell(2100, 0.03), o = osc((t) => 150 * exp(-t * 20) + 60); return render(0.75, (t) => (c(t) * env(t, 0.001, 0.008) + b(t) * 0.5) * 1.2 + o(t) * env(t, 0.001, 0.04) * 0.8 + (t > 0.09 ? h(t) * env(t - 0.09, 0.02, 0.16) * 0.45 + (t < 0.115 ? c(t) * 0.7 : 0) : 0), 0.7); },
+  heart: () => { const o = osc((t) => (t < 0.2 ? 62 * exp(-t * 7) + 34 : 54 * exp(-(t - 0.2) * 7) + 32)); return render(0.5, (t) => o(t) * (env(t, 0.008, 0.05) + (t > 0.2 ? env(t - 0.2, 0.008, 0.06) * 0.75 : 0)), 0.9); },
+  breath: () => { const n = hiss((t) => 0.1 + 0.07 * sin(t * 3.4)), m = hiss(() => 0.3, true); return render(1.5, (t) => (n(t) * 1.6 + m(t) * 0.12) * (t < 0.6 ? sin((t / 0.6) * 3.14) * 0.7 : t > 0.74 ? sin(((t - 0.74) / 0.76) * 3.14) : 0), 0.5); },
+  surge: () => { const a = osc((t) => 70 + 150 * Math.min(1, t * 1.6)), b = osc((t) => 141 + 302 * Math.min(1, t * 1.6), 'tri'), n = hiss((t) => 0.03 + 0.24 * Math.min(1, t * 1.8)); return render(1.7, (t) => (a(t) + b(t) * 0.3 + n(t) * 0.9) * Math.min(1, t * 5) * (t < 0.62 ? 0.35 + t : exp(-(t - 0.62) * 3.4)), 0.75); },
   splash: () => { const n = hiss((t) => 0.3 * exp(-t * 5) + 0.05); return render(0.5, (t) => n(t) * env(t, 0.01, 0.13), 0.45); },
 };
 

@@ -3,13 +3,14 @@ import { Preferences } from '@capacitor/preferences';
 import type { RunData } from '../../core/RunState';
 import { newRun } from '../../core/RunState';
 import { ITEMS, type Slot } from '../../data/items';
+import { SURVIVAL } from '../../data/survival';
 import { DEFAULT_KEYS, type Bindings } from '../input/Input';
 
 /** Where the player keeps the thumb controls. `at` holds moves as fractions of the screen, and a size for each piece. */
 export interface TouchSettings { fixed: boolean; alpha: number; size: number; at: Record<string, { x: number; y: number; s: number }> }
-export interface Settings { touch: TouchSettings; master: number; music: number; sfx: number; shake: boolean; numbers: boolean; lite: boolean; keys: Bindings }
+export interface Settings { touch: TouchSettings; master: number; music: number; sfx: number; shake: boolean; numbers: boolean; arrows: boolean; lite: boolean; keys: Bindings }
 const PHONE = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-export const DEFAULT_SETTINGS: Settings = { touch: { fixed: true, alpha: 1, size: 1, at: {} }, master: 0.8, music: 0.7, sfx: 0.85, shake: true, numbers: true, lite: PHONE, keys: DEFAULT_KEYS };
+export const DEFAULT_SETTINGS: Settings = { touch: { fixed: true, alpha: 1, size: 1, at: {} }, master: 0.8, music: 0.7, sfx: 0.85, shake: true, numbers: true, arrows: true, lite: PHONE, keys: DEFAULT_KEYS };
 const VERSION = 1, KEY = (s: number) => `eclipse.slot${s}`, SET = 'eclipse.settings';
 export type SlotInfo = { state: 'empty' } | { state: 'ok'; data: RunData; recovered: boolean } | { state: 'corrupt' };
 
@@ -40,7 +41,7 @@ function decode(raw: string | null): RunData | null {
     const eq: Record<string, string | null> = { ...base.equipped, ...d.equipped };
     // Older saves wore rings in the charm slot; anything in the wrong place moves to the right one.
     for (const [slot, id] of Object.entries(eq)) { const it = id ? ITEMS[id] : null; if (id && !it) eq[slot] = null; else if (it && it.kind !== slot) { eq[slot] = null; eq[it.kind as Slot] ??= id; } }
-    eq.weapon ??= 'sword';
+    eq.weapon ??= 'sword'; for (const [k, top] of [['medicine', SURVIVAL.medicine.limit], ['adrenaline', SURVIVAL.adrenaline.limit]] as const) d[k] = Math.max(0, Math.min(top, Math.floor(Number(d[k]) || 0))); for (const k of ['bonus', 'bonusT'] as const) d[k] = Math.max(0, Number(d[k]) || 0);
     return { ...base, ...d, abilities: { ...base.abilities, ...d.abilities, double: true, breath: d.abilities?.breath ?? !!d.abilities?.double }, equipped: eq as RunData['equipped'] };
   } catch { return null; }
 }

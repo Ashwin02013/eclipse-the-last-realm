@@ -1,6 +1,11 @@
 import Phaser from 'phaser';
 import { DEPTH, STEP, TILE, VIEW_H, VIEW_W } from '../core/GameConfig';
 import { bus } from '../core/EventBus';
+import { Trail } from '../systems/hints/Trail';
+import { closeUp } from '../ui/CloseUp';
+import { objective } from '../ui/MapView';
+import { REMEDY, SURVIVAL, type Tier } from '../data/survival';
+import { health, spoils } from '../systems/combat/Health';
 import { run, trialRun } from '../core/RunState';
 import type { Foe, World } from '../core/World';
 import { DEVOURER, GUARDIAN, SENTINEL, STAG, WARDEN } from '../data/enemies';
@@ -97,7 +102,7 @@ export class GameplayScene extends Phaser.Scene {
     if (a.exit === 'east' && !run.has(`seen_${r.id}`)) for (const o of r.objects) if (o.type === 'gate' && !o.props.open && r.objects.some((q) => q.props.main && q.props.opens === `${r.id}_door`)) run.set(String(o.props.id));
     this.grid = makeGrid(r); this.light = new Lighting(this, th.ambient); this.fx = new Fx(this, this.light); this.fx.shakeOn = ui.settings.shake; this.game.registry.set('numbers', ui.settings.numbers); this.registry.set('numbers', ui.settings.numbers);
     this.back = new Backdrop(this, th, r.id); this.ter = new Terrain(this, this.grid, th, r.id); this.air = new Atmosphere(this, th, r.id, this.grid, this.light, this.fx); this.setLite(ui.settings.lite);
-    const self = this; this.asWorld = { scene: this, get grid() { return self.grid; }, fx: this.fx, light: this.light, input: this.input2, get shots() { return self.shots; }, get player() { return self.player; }, get foes() { return self.foes; }, get time() { return self.time2; }, futile: (f) => this.guide?.futile(f), dropGlints: (x, y, n) => this.glints.drop(x, y, n), onPlayerDeath: () => this.died(), after: (t, f) => this.after(t, f), slow: (s) => this.slowFor(s), lit: (x, y) => this.isLit(x, y) };
+    const self = this; this.asWorld = { scene: this, get grid() { return self.grid; }, fx: this.fx, light: this.light, input: this.input2, get shots() { return self.shots; }, get player() { return self.player; }, get foes() { return self.foes; }, get time() { return self.time2; }, futile: (f) => this.guide?.futile(f), dropGlints: (x, y, n) => this.glints.drop(x, y, n), onPlayerDeath: () => this.died(), after: (t, f) => this.after(t, f), slow: (s, q) => this.slowFor(s, q), reward: (t, x, y) => this.payout(t, x, y), lit: (x, y) => this.isLit(x, y) };
     const env = this.envOf(r.id), later = run.data.cycle > 0 && !env; run.heat = later ? 1.8 : 1;
     this.shots = new Shots(this.asWorld); this.glints = new Glints(this.asWorld);
 
@@ -106,7 +111,7 @@ export class GameplayScene extends Phaser.Scene {
     if (later) for (const f of this.foes) if (f === this.boss) { const b = f as unknown as { hp: number; maxHp: number }; b.hp = b.maxHp = b.maxHp * 2.6; }
     this.ter.tufts.forEach((t) => { const im = this.add.image(t.x, t.y, `tuft${t.k}`).setOrigin(0.5, 1).setScale(0.5).setTint(Phaser.Display.Color.HexStringToColor(t.k === 2 ? '#e8e0c0' : th.plant).color).setDepth(t.k === 1 ? DEPTH.front : DEPTH.prop); this.tufts.push({ im, x: t.x, bend: 0 }); }); this.ter.glows.forEach((g, i) => { if (i % 2 === 0) this.light.add({ x: g.x, y: g.y, r: 130, color: Phaser.Display.Color.HexStringToColor(th.plant).color, a: 0.5 }); });
 
-    this.guide = new Guide({ room: r, get player() { return self.player; }, get foes() { return self.foes; }, get fighting() { return self.bossState === 'fight' || self.sealed; }, bossId: this.stage ? (Object.entries(STAGES).find(([, v]) => v === this.stage)?.[0] ?? null) : null, shut: (id) => this.gates.get(id)?.shut ?? false, get pressX() { return self.input2.x; } }); ui.hint(false);
+    this.guide = new Guide({ room: r, get player() { return self.player; }, get foes() { return self.foes; }, get fighting() { return self.bossState === 'fight' || self.sealed; }, bossId: this.stage ? (Object.entries(STAGES).find(([, v]) => v === this.stage)?.[0] ?? null) : null, shut: (id) => this.gates.get(id)?.shut ?? false, get pressX() { return self.input2.x; } }); ui.hint(false); this.trail = new Trail(this, r, this.grid); this.goal = ''; this.goalT = 2.2; ui.next = () => (run.data.trial ? null : this.guide.next());
     run.data.room = r.id; run.data.x = at.x; run.data.y = at.y; bus.emit('room:entered', { id: r.id }); this.cam.x = at.x - VIEW_W / 2; this.cam.y = at.y - VIEW_H * 0.62; this.camera(0, true); this.cameras.main.fadeIn(420, 3, 5, 10);
     ui.hud(!a.intro); ui.letterbox(false); audio.setAmbience(th.ambience); const stage = this.stage as Stage | null, freed = run.has('boss_guardian'); if (stage) { void audio.setMusic('clearing'); void audio.prepare(stage.music[0]).then(() => audio.prepare(stage.music[1])); } else void audio.setMusic(r.id === 'clearing' ? 'woods' : freed && (r.music === 'village' || r.id === 'chapel') ? 'hearth' : r.music);
     const first = !run.has(`seen_${r.id}`); run.set(`seen_${r.id}`); if (!a.intro) { if (first) this.after(0.5, () => ui.banner(r.title, this.placeLine(r))); if (!a.wake) this.save(); if (first && env && r.id.endsWith('_a') && ['valley', 'lake', 'deadcity', 'voidlands'].includes(env.id) && !run.data.trial) this.after(0.1, () => ui.cards([...(env.id === 'valley' ? END_CARD : []), `Chapter ${['', '', 'Two', 'Three', 'Four', 'Five'][env.ch]}`, CHAPTER_NAMES[env.ch]], () => ui.banner(r.title, this.placeLine(r)))); }
@@ -170,9 +175,22 @@ export class GameplayScene extends Phaser.Scene {
     b.onPhase = (n) => { void audio.setMusic(st.music[1], 500); this.light.ambient = st.dusk[n === 3 ? 1 : 0]; if (n === 3) { this.back.tint(st.tint); this.air.setWeather(st.tint); } }; b.onDefeated = () => this.victory();
   }
   setLite(on: boolean) { this.back.setLite(on); this.air.setLite(on); }
+  /** Kills are what fill the bag. What does not fit is lost. */
+  private payout(tier: Tier, x: number, y: number) {
+    const got = spoils(tier), who = { normal: 'Creature eliminated', strong: 'Strong creature eliminated', elite: 'Elite eliminated', boss: 'Keeper defeated' }[tier]; let n = 0;
+    for (const k of ['medicine', 'adrenaline'] as const) {
+      if (!got[k]) continue; const fit = health.stow(k, got[k]), at = n++ * 0.35;
+      if (!fit) { this.fx.number(x, y - 60 - at * 70, `${REMEDY[k].name} full`, '#b8b0a0'); continue; }
+      const first = !run.has(`had_${k}`); run.set(`had_${k}`); bus.emit('toast', { text: `${REMEDY[k].name} acquired${fit > 1 ? ` ×${fit}` : ''}`, sub: first ? `${who}. ${this.input2.device === 'touch' ? 'Tap its new button' : `Press ${this.input2.label(k)}`} to use it` : who });
+      // It leaps from the fallen foe to your hand.
+      const p = this.player.body, im = this.add.image(x, y, `wp_${k}`).setDepth(DEPTH.glow).setScale(0.55), o = { t: 0 }, sx = x, sy = y; audio.play(k === 'adrenaline' ? 'relic' : 'pickup', k === 'adrenaline' ? 0.45 : 0.8, k === 'adrenaline' ? 1.5 : 1);
+      this.tweens.add({ targets: o, t: 1, delay: at * 1000, duration: 900, ease: 'Cubic.easeIn', onUpdate: () => { const e = o.t; im.setPosition(sx + (p.x - sx) * e, sy + (p.y - 46 - sy) * e - Math.sin(e * Math.PI) * 90).setRotation(Math.sin(e * 7) * 0.3); }, onComplete: () => { im.destroy(); this.fx.ring(p.x, p.y - 46, 70, k === 'adrenaline' ? 0xffb050 : 0xa0f0c0, 300); } });
+    }
+  }
+  private goal = ''; private goalT = 0; private trail!: Trail;
   private timers: { t: number; fn: () => void }[] = [];
   private slowT = 0;
-  private slowFor(s: number) { if (this.slowT <= 0) { this.fx.flash(0xa080ff, 0.16, 500); audio.play('warn', 0.5, 0.6); } this.slowT = s; }
+  private slowFor(s: number, quiet = false) { if (this.slowT <= 0 && !quiet) { this.fx.flash(0xa080ff, 0.16, 500); audio.play('warn', 0.5, 0.6); } this.slowT = s; }
   private isLit(x: number, y: number) { return this.foes.some((f) => f instanceof Lantern && f.lit && Math.hypot(f.body.x - x, f.body.y - 90 - y) < Lantern.REACH); }
   private after(t: number, fn: () => void) { this.timers.push({ t, fn }); }
 
@@ -267,7 +285,7 @@ export class GameplayScene extends Phaser.Scene {
   /** When a keeper falls, whatever it called goes with it. */
   private clearSummons() { this.cleared = true; this.player.motor.env.wind = this.envOf(this.room.id)?.phys?.wind ?? 0; this.foes = this.foes.filter((f) => { const own = f !== this.boss && !!(f as Foe & { trait?: string | null }).trait; if (own) { this.fx.burst('soul', f.body.x, f.body.y - 40, 16); f.destroy(); } return !own; }); }
   private victory() {
-    this.bossState = 'won'; const st = this.stage!, s = this.boss!, env = this.envOf(this.room.id); this.player.motor.env.wind = env?.phys?.wind ?? 0; if (run.data.trial) { this.trialNext(); return; }
+    this.bossState = 'won'; const st = this.stage!, s = this.boss!; this.payout('boss', s.body.x, s.body.y - 90); const env = this.envOf(this.room.id); this.player.motor.env.wind = env?.phys?.wind ?? 0; if (run.data.trial) { this.trialNext(); return; }
     run.set(st.flag); if (st.ability) run.data.abilities[st.ability] = true; if (st.mat) run.data.mats[st.mat] = (run.data.mats[st.mat] ?? 0) + 5; this.glints.drop(s.body.x, s.body.y - 90, st.def.glints); bus.emit('boss:end', { id: st.def.id, won: true }); audio.play('victory'); this.player.frozen = true; this.light.ambient = THEMES[this.room.theme].ambient; this.back.tint(0xffffff);
     this.after(1.3, () => ui.cards(st.vision, () => { this.player.frozen = false; for (const g of [st.west, st.east]) { run.set(g); this.gates.get(g)!.open(); } void audio.setMusic(st.after, 2500); if (env?.id === 'realm') { const at = this.room.objects.find((o) => o.type === 'keeper')!; this.props.push(new Sundial(this.asWorld, at.x, at.y, () => this.ending())); this.save(); this.ending(); return; } ui.dialogue([st.reward()], () => { bus.emit('toast', { text: 'Two skill points', sub: 'Spend them from the pause menu' }); this.save(); this.areaDone(() => undefined); }); }));
   }
@@ -279,7 +297,7 @@ export class GameplayScene extends Phaser.Scene {
   }
   private died() { const sid = Object.entries(STAGES).find(([, v]) => v === this.stage)?.[0]; if (sid && this.bossState === 'fight') Guide.losses[sid] = (Guide.losses[sid] ?? 0) + 1;  const T = run.data.trial; if (T) { void audio.setMusic('', 1200); const best = Save.recordTrial(run.data.mode, T.i, run.data.playtime); this.after(1.5, () => { audio.play('defeat'); ui.hud(false); ui.trialEnd(T.i, ARENAS.length, run.data.playtime, best); }); return; } if (run.data.mods.includes('iron')) Save.erase(run.data.slot); void audio.setMusic('', 1200); bus.emit('boss:end', { id: this.stage?.def.id ?? '', won: false }); run.data.deaths++; if (run.data.mode === 'hard') run.data.glints = Math.floor(run.data.glints / 2); this.after(1.5, () => { audio.play('defeat'); ui.hud(false); ui.open('over'); }); }
   save(exact = false) { if (run.data.trial) return true; const d = run.data, p = this.player.body; if (!this.player.alive) return true; d.room = this.room.id; if (exact || (p.grounded && !p.ride && !this.sealed && this.bossState !== 'fight')) { d.x = p.x; d.y = p.y; } const ok = Save.write(d); if (ok) bus.emit('save:done', {}); return ok; }
-  respawn() { const c = run.data.checkpoint, d = run.data; d.hp = run.maxHp; d.energy = run.maxEnergy; d.flasks = run.refill; this.scene.restart({ room: c.room, x: c.x || undefined, y: c.y || undefined, wake: true } satisfies Arrival); }
+  respawn() { const c = run.data.checkpoint, d = run.data; health.fade(); d.hp = run.maxHp; d.energy = run.maxEnergy; d.flasks = run.refill; this.scene.restart({ room: c.room, x: c.x || undefined, y: c.y || undefined, wake: true } satisfies Arrival); }
   travel(id: string) { for (const r of Object.values(ROOMS)) { const o = r.objects.find((q) => q.type === 'shrine' && q.props.id === id); if (o) { this.leave({ room: r.id, x: o.x - 46, y: o.y, wake: true }); run.data.checkpoint = { room: r.id, x: o.x - 46, y: o.y }; } } }
   private leave(a: Arrival) { if (this.leaving) return; this.leaving = true; this.player.frozen = true; this.cameras.main.fadeOut(260, 3, 5, 10); this.after(0.28, () => this.scene.restart(a)); }
 
@@ -299,7 +317,8 @@ export class GameplayScene extends Phaser.Scene {
     if (['burrow', 'canopy'].includes(this.room.id) && !run.has(`brute_${this.room.id}`) && this.foes.some((f) => f instanceof BrambleBrute && !f.alive)) { run.set(`brute_${this.room.id}`); const it = this.room.id === 'burrow' ? 'barkmail' : 'thornweave'; this.after(1.2, () => this.gain(it)); } this.foes = this.foes.filter((f) => { const gone = f !== this.boss && !f.alive && 'dieT' in f && (f as unknown as { dieT: number }).dieT > 2; if (gone) f.destroy(); return !gone; });
     const inWater = this.grid.atPx(b.x, b.y - 14) === Cell.Water; if (inWater !== this.wet) { this.wet = inWater; this.air.splash(b.x, b.y - 14, 200 + Math.abs(b.vy) * 0.5); }
     if (p.frozen || !p.alive) return;
-    this.guide.step(dt); ui.hint(this.guide.active); if (this.input2.take('hint')) this.advise();
+    this.trail.step(dt, b.x, b.y, b.grounded || inWater, !ui.settings.arrows || !!run.data.trial || this.bossState === 'fight' || this.sealed);
+    this.guide.step(dt); ui.hint(this.guide.active); this.goalT -= dt; if (this.goalT <= 0) { this.goalT = 0.6; const o = objective(), id = o && !run.data.trial && this.bossState !== 'fight' && !this.sealed ? `${o.room}.${o.type}.${o.id}` : ''; if (id !== this.goal) { this.goal = id; if (id) ui.goal(this.guide.next()?.short ?? ''); } } if (this.input2.take('hint')) this.advise();
     this.near = null; let bd = 1e9; for (const q of this.props) { if (!q.use || !q.prompt?.()) continue; const dx = Math.abs(q.x - b.x), dy = Math.abs(q.y - b.y); if (dx < (q.reach ?? 60) && dy < 70 && dx < bd) { bd = dx; this.near = q; } }
     if (this.input2.take('interact') && this.near && b.grounded && !p.act) { b.vx = 0; this.near.use!(); return; }
     if (this.bossState === 'wait' && b.x > 9 * TILE) this.startBoss();
@@ -312,7 +331,7 @@ export class GameplayScene extends Phaser.Scene {
     const b = this.player.body; if (dt > 0) { this.player.render(dt); for (const f of this.foes) f.render(dt); }
     this.camera(dt); const c = this.cameras.main; this.back.update(real, c.scrollX, c.scrollY, this.room.h * TILE - VIEW_H); this.air.update(real, c.scrollX, c.scrollY);
     for (const t of this.tufts) { if (Math.abs(t.x - c.scrollX - VIEW_W / 2) > VIEW_W * 0.6) { t.im.setVisible(false); continue; } const d = b.x - t.x, push = Math.abs(d) < 34 && Math.abs(b.y - t.im.y) < 40 ? clamp(b.vx / 320, -1, 1) * 0.55 : 0; t.bend = damp(t.bend, push, push ? 18 : 5, real); t.im.setVisible(true).setRotation(t.bend + Math.sin(this.time2 * 1.7 + t.x * 0.02) * 0.05 + this.air.wind * 0.0007); }
-    this.light.render(real); ui.refresh(); this.prompts(); this.fogT -= real; if (this.fogT <= 0) { this.fogT = 0.25; this.explore(); } this.autoSaveT += dt; if (this.autoSaveT > 60 && b.grounded && this.bossState !== 'fight') { this.autoSaveT = 0; this.save(); }
+    this.trail.draw(real, b.x, b.y); this.light.render(real); ui.refresh(); { const a = this.player.act; closeUp.update(a?.k === 'remedy' ? a.item : null, a?.k === 'remedy' ? a.t / SURVIVAL[a.item].time : 0, real); } this.prompts(); this.fogT -= real; if (this.fogT <= 0) { this.fogT = 0.25; this.explore(); } this.autoSaveT += dt; if (this.autoSaveT > 60 && b.grounded && this.bossState !== 'fight') { this.autoSaveT = 0; this.save(); }
   }
   private prompts() { const b = this.player.body; if (this.player.frozen || ui.blocking || !this.player.alive) { ui.prompt(null); return; } if (this.near) { ui.prompt(`${ui.kbd('interact')} ${this.near.prompt!()}`); return; } const h = this.hints.find((o) => Math.abs(o.x - b.x) < 175 && Math.abs(o.y - b.y) < 170 && (o.props.id !== 'flame' || run.data.abilities.flame) && (o.props.id !== 'ember' || !run.data.abilities.flame)); ui.prompt(h ? HINTS[String(h.props.id)](ui.kbd) : null); }
   private explore() { const e = (run.data.explored[this.room.id] ??= []), b = this.player.body, x = b.x / TILE, y = b.y / TILE - 1; for (let j = -6; j <= 6; j += 6) for (let i = -12; i <= 12; i += 6) { const cx = x + i, cy = y + j; if (cx < 0 || cy < 0 || cx >= this.room.w || cy >= this.room.h) continue; const k = fogKey(cx, cy); if (!e.includes(k)) e.push(k); } }

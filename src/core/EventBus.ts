@@ -4,6 +4,7 @@ export interface GameEvents {
   'boss:start': { id: string; name: string; title: string };
   'boss:hp': { ratio: number };
   'boss:end': { id: string; won: boolean };
+  'remedy:used': { item: 'medicine' | 'adrenaline'; gave: number; now: number; bonus: number };
   'item:gained': { id: string };
   'lore:read': { id: string };
   'mote:found': { id: string };
