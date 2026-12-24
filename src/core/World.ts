@@ -27,8 +27,11 @@ export interface Foe {
   destroy(): void;
 }
 /** What entities may touch. GameplayScene provides it. */
+export type Futile = 'thorns' | 'blight' | 'floor' | 'brazier' | 'shade' | 'shield';
 export interface World {
   scene: Phaser.Scene; grid: Grid; fx: Fx; light: Lighting; input: Input; shots: Shots; player: Player; foes: Foe[]; time: number;
+  /** Something the player just tried cannot work. The guide counts these. */
+  futile(what: Futile): void;
   dropGlints(x: number, y: number, n: number): void;
   onPlayerDeath(): void;
   /** Slow every foe and hazard for a moment. */

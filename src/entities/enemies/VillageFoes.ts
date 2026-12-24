@@ -21,7 +21,7 @@ export class Shade extends Enemy<SS> {
   private get solid() { return this.revealed > 0 || this.stagger > 0 || this.st === 'slash' || this.w.lit(this.body.x, this.body.cy); }
   takeHit(h: Hit): HitResult {
     if (h.kind === 'flame' || h.kind === 'slam') this.revealed = 3.5;
-    if (!this.solid) { this.w.fx.burst('dust', h.x, h.y, 5, 0x7a8cc8); audio.play('whisper', 0.8, 1.4); this.aware = 4; if (!this.told) { this.told = true; this.w.fx.number(this.body.x, this.body.y - 100, 'No light', '#a8b8f0'); } if (this.st === 'stalk' && Math.random() < 0.5) this.go('fade'); return 'immune'; }
+    if (!this.solid) { this.w.fx.burst('dust', h.x, h.y, 5, 0x7a8cc8); audio.play('whisper', 0.8, 1.4); this.aware = 4; this.w.futile('shade'); if (!this.told) { this.told = true; this.w.fx.number(this.body.x, this.body.y - 100, 'No light', '#a8b8f0'); } if (this.st === 'stalk' && Math.random() < 0.5) this.go('fade'); return 'immune'; }
     return super.takeHit(h);
   }
   protected think(dt: number) {

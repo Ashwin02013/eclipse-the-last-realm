@@ -4,7 +4,7 @@ import { ICON, ui } from './UI';
 
 const SVG = (p: string) => `<svg viewBox="0 0 24 24">${p}</svg>`;
 const ART: Record<string, string> = {
-  jump: '<path d="M12 20V5M5 12l7-7 7 7"/>', down: '<path d="M12 4v15M5 12l7 7 7-7"/>', dodge: '<path d="M3 9h10a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/>', guard: '<path d="M12 3 5 6v6c0 5 3 8 7 9 4-1 7-4 7-9V6z"/>',
+  hint: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>', jump: '<path d="M12 20V5M5 12l7-7 7 7"/>', down: '<path d="M12 4v15M5 12l7 7 7-7"/>', dodge: '<path d="M3 9h10a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/>', guard: '<path d="M12 3 5 6v6c0 5 3 8 7 9 4-1 7-4 7-9V6z"/>',
   heal: '<path d="M9 3h6M10 3v5l-4 8c-1 3 1 5 3 5h6c2 0 4-2 3-5l-4-8V3M7 15h10"/>', swap: '<path d="M4 8h13l-4-4M20 16H7l4 4"/>', interact: '<path d="M4 5h16v11H11l-5 4v-4H4z"/>',
   pause: '<path d="M8 5v14M16 5v14"/>', inventory: '<path d="M5 9h14l1 11H4zM8 9V7a4 4 0 0 1 8 0v2"/>', map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>', back: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
@@ -15,9 +15,9 @@ export class Touch {
   constructor(private input: Input, private playing: () => boolean) {
     const r = this.root; r.className = 'touch off'; r.innerHTML = '<div class="pad"><i><b></b></i></div><div class="turn"><p>Turn your phone sideways to play</p></div>'; this.stick = r.querySelector('.pad i')!; this.nub = r.querySelector('.pad b')!;
     const add = (a: Action, cls: string) => { const b = document.createElement('div'); b.className = `tb ${cls}`; b.dataset.a = a; b.innerHTML = SVG(ART[a] ?? ICON[a === 'ability' ? 'flame' : 'sword']); r.append(b); this.buttons.set(a, b); };
-    add('attack', 'big'); add('jump', 'jump'); add('down', 'down'); add('dodge', 'dodge'); add('guard', 'guard'); add('ability', 'flame'); add('heal', 'heal'); add('swap', 'swap'); add('interact', 'use'); add('pause', 'top p1'); add('inventory', 'top p2'); add('map', 'top p3');
+    add('attack', 'big'); add('jump', 'jump'); add('down', 'down'); add('dodge', 'dodge'); add('guard', 'guard'); add('ability', 'flame'); add('heal', 'heal'); add('swap', 'swap'); add('interact', 'use'); add('pause', 'top p1'); add('inventory', 'top p2'); add('map', 'top p3'); add('hint', 'hint'); this.buttons.get('hint')!.insertAdjacentHTML('beforeend', '<span>Hint</span>');
     this.back = document.createElement('div'); this.back.className = 'tb top p1 back'; this.back.innerHTML = SVG(ART.back); r.append(this.back); document.body.append(r);
-    const NAMES: [Action, string][] = [['attack', 'Attack'], ['jump', 'Jump'], ['down', 'Down'], ['dodge', 'Dodge'], ['guard', 'Shield'], ['ability', 'Flame'], ['heal', 'Draught'], ['swap', 'Swap weapon'], ['interact', 'Talk and use'], ['pause', 'Pause'], ['inventory', 'Satchel'], ['map', 'Map']];
+    const NAMES: [Action, string][] = [['attack', 'Attack'], ['jump', 'Jump'], ['down', 'Down'], ['dodge', 'Dodge'], ['guard', 'Shield'], ['ability', 'Flame'], ['heal', 'Draught'], ['swap', 'Swap weapon'], ['interact', 'Talk and use'], ['pause', 'Pause'], ['inventory', 'Satchel'], ['map', 'Map'], ['hint', 'Hint']];
     this.pieces = [{ id: 'stick', name: 'Joystick', el: this.stick, box: () => this.stick }, ...NAMES.map(([a, name]): Piece => { const el = this.buttons.get(a)!; return { id: a, name, el, box: () => el }; }), ...ui.pieces()];
     ui.arrange = () => this.edit(); addEventListener('resize', () => this.apply());
     // The first touch switches the game to thumb controls; a key, mouse or gamepad switches it back.
@@ -61,8 +61,8 @@ export class Touch {
   /** Shows only what can be used right now. */
   private sync() {
     if (this.editor) return; const on = this.input.device === 'touch', blocked = ui.blocking, play = on && !blocked && this.playing(), menu = on && blocked && ui.canGoBack, d = ui.touchState(); document.body.classList.toggle('istouch', on);
-    const key = [on, play, menu, d.near, d.flame, d.hot, d.weapons > 1, d.flasks > 0, d.weapon].join(); if (key === this.shown) return; if (!play) this.release(); this.shown = key;
-    for (const [c, v] of [['off', !on], ['play', play], ['menu', menu]] as const) this.root.classList.toggle(c, v); this.apply(); const show = (a: Action, v: boolean) => this.buttons.get(a)!.classList.toggle('gone', !v); show('interact', d.near); show('ability', d.flame); show('swap', d.weapons > 1); this.buttons.get('heal')!.classList.toggle('dim', d.flasks < 1); this.buttons.get('ability')!.classList.toggle('dim', !d.hot);
+    const key = [on, play, menu, d.near, d.flame, d.hot, d.weapons > 1, d.flasks > 0, d.weapon, d.hint].join(); if (key === this.shown) return; if (!play) this.release(); this.shown = key;
+    for (const [c, v] of [['off', !on], ['play', play], ['menu', menu]] as const) this.root.classList.toggle(c, v); this.apply(); const show = (a: Action, v: boolean) => this.buttons.get(a)!.classList.toggle('gone', !v); show('interact', d.near); show('hint', d.hint); show('ability', d.flame); show('swap', d.weapons > 1); this.buttons.get('heal')!.classList.toggle('dim', d.flasks < 1); this.buttons.get('ability')!.classList.toggle('dim', !d.hot);
     if (d.weapon !== this.weapon) { this.weapon = d.weapon; this.buttons.get('attack')!.innerHTML = SVG(ICON[d.weapon] ?? ICON.sword); }
   }
 }

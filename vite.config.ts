@@ -28,5 +28,5 @@ function singleFile(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [singleFile()],
-  build: { target: 'es2022', assetsInlineLimit: 10_000_000, cssCodeSplit: false, chunkSizeWarningLimit: 4000, rollupOptions: { output: { inlineDynamicImports: true } } },
+  build: { target: 'es2022', assetsInlineLimit: 10_000_000, cssCodeSplit: false, chunkSizeWarningLimit: 4000, rollupOptions: { output: { codeSplitting: false } } },
 });

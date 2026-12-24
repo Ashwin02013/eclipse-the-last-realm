@@ -75,7 +75,7 @@ export abstract class Target implements Foe {
 export class Brazier extends Target {
   readonly solidTarget = true; private im; private fl: Phaser.GameObjects.Image[] = []; private L; private t = 0; lit: boolean;
   constructor(w: World, x: number, y: number, readonly id: string) { super(w, x, y, 56, 74); const s = w.scene; this.lit = run.has(id); this.im = s.add.image(x, y + 4, 'pr_brazier').setOrigin(0.5, 1).setScale(0.5).setDepth(DEPTH.prop); for (let i = 0; i < 3; i++) this.fl.push(s.add.image(x, y - 74, 'glow').setBlendMode('ADD').setDepth(DEPTH.glow).setTint([0xff7a2a, 0xffb050, 0xfff0c0][i])); this.L = w.light.add({ x, y: y - 76, r: 480, color: 0xffa850, a: 0, flicker: 0.18 }); }
-  takeHit(h: Hit): HitResult { if (this.lit || h.kind !== 'flame') { if (h.kind === 'melee') this.w.fx.burst('spark', h.x, h.y, 5, 0xd8c8a0); return 'immune'; } this.lit = true; run.set(this.id); audio.play('brazier'); const { fx } = this.w; fx.ring(this.body.x, this.body.y - 76, 420, 0xffb050, 900); fx.burst('ember', this.body.x, this.body.y - 76, 60, 0xffa040); fx.flash(0xffb050, 0.25, 600); fx.shake(5); bus.emit('brazier:lit', { id: this.id }); return 'hit'; }
+  takeHit(h: Hit): HitResult { if (this.lit || h.kind !== 'flame') { if (h.kind === 'melee') this.w.fx.burst('spark', h.x, h.y, 5, 0xd8c8a0); if (!this.lit) this.w.futile('brazier'); return 'immune'; } this.lit = true; run.set(this.id); audio.play('brazier'); const { fx } = this.w; fx.ring(this.body.x, this.body.y - 76, 420, 0xffb050, 900); fx.burst('ember', this.body.x, this.body.y - 76, 60, 0xffa040); fx.flash(0xffb050, 0.25, 600); fx.shake(5); bus.emit('brazier:lit', { id: this.id }); return 'hit'; }
   step(dt: number) { this.t += dt; this.L.a = this.lit ? 1 : 0; if (this.lit && Math.random() < 0.3) this.w.fx.burst('ember', this.body.x + rnd(-16, 16), this.body.y - 78, 1, 0xffa040); }
   render() { this.fl.forEach((f, i) => f.setVisible(this.lit).setPosition(this.body.x + Math.sin(this.t * (9 + i * 4) + i) * 3, this.body.y - 76 - i * 5).setScale([1.3, 0.8, 0.36][i] * (1 + 0.12 * Math.sin(this.t * 13 + i * 2)), [1.7, 1.15, 0.6][i] * (1 + 0.12 * Math.sin(this.t * 17 + i)))); }
   destroy() { this.im.destroy(); this.fl.forEach((f) => f.destroy()); this.w.light.remove(this.L); }
@@ -98,6 +98,7 @@ export class Gate implements Prop {
   x: number; y: number; private g; private k: number; private want: number; private t = 0;
   constructor(private w: World, private o: RoomObject, open: boolean) { this.x = o.x + o.w / 2; this.y = o.y + o.h; this.k = this.want = open ? 0 : 1; this.g = w.scene.add.graphics().setDepth(DEPTH.prop + 1); this.fill(!open); }
   private fill(s: boolean) { const { x, y, w, h } = this.o; for (let j = y / TILE; j < (y + h) / TILE; j++) for (let i = x / TILE; i < (x + w) / TILE; i++) this.w.grid.set(i, j, s ? Cell.Solid : Cell.Empty); }
+  get shut() { return this.want === 1; }
   open() { if (!this.want) return; this.want = 0; this.fill(false); audio.play('gate'); this.w.fx.shake(5); } close() { if (this.want) return; this.want = 1; this.fill(true); audio.play('gate'); this.w.fx.shake(5); }
   step(dt: number) {
     this.t += dt; this.k += clamp(this.want - this.k, -dt * 1.1, dt * 3); const g = this.g, { x, y, w, h } = this.o, r = seeded(Math.floor(x)); g.clear(); if (this.k <= 0.01) return;
