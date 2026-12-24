@@ -1,6 +1,6 @@
 # Development status
 
-Version 1.1.0, 24 December 2026. Complete from the first room to all three endings, and tested by scripts.
+Version 1.2.1, 24 December 2026. Complete from the first room to all three endings, and tested by scripts.
 
 ## Built
 - 25 environments, 104 rooms, one continuous road from Whispering Woods to The Last Realm.
@@ -16,9 +16,16 @@ Version 1.1.0, 24 December 2026. Complete from the first room to all three endin
 - Townsfolk schedules. They stay in one place.
 - Chapters 2 to 5 share a four-room plan per environment. Layout, hazards, foes and scenery differ, but they are less individual than Chapter 1.
 
+## New in 1.2.1
+- Hollow Soldiers fight harder: a shield that stays up, quick counters, fewer free hits (`node tools/duel.mjs`).
+
+## New in 1.2.0
+- Hint button. It lights up when a player keeps trying something that cannot work: sealed ways, cracked walls and floors, bars, spikes, poisoned air, unlit bowls, shades, shields, walls too high to climb, two defeats by the same keeper, or a long time without progress. It explains what to do, says where, and shows the place. G on a keyboard, right stick click on a gamepad.
+
 ## New in 1.1.0
 - Arrange Controls: move and resize every button, the joystick, health, hints, messages and boss health on a phone. Fixed or floating joystick. Kept in settings.
 - The second leap is available from the start. The Second Breath orb now makes it higher.
+- The screen stays on while the game is open (1.1.1).
 - Down button on phones: steps off bridges, falls faster, plunges with Attack.
 
 ## Tested by script
@@ -27,6 +34,7 @@ Version 1.1.0, 24 December 2026. Complete from the first room to all three endin
 - All 25 keepers can be fought, beaten and lead on to the next area (`node tools/campaign.mjs`, `node tools/bosses.mjs`).
 - Endings, New Game Plus, Trial, crafting, favours, afflictions, new abilities, saves and older saves (`node tools/systems.mjs`).
 - Touch controls on two emulated phones and a tablet (`node tools/touch.mjs`).
+- Hints at every barrier in the game, early and late (`node tools/hints.mjs`).
 - Arranging the controls (`node tools/layout.mjs`).
 - The desktop window, including saves after a restart, run on Linux.
 

@@ -4,7 +4,7 @@ export interface EnemyDef {
 }
 export const ENEMIES: Record<string, EnemyDef> = {
   thornling: { name: 'Thornling', hp: 34, damage: 11, poise: 18, xp: 11, glints: 5, sight: 330, speed: 55, chase: 150, w: 46, h: 36 },
-  hollow: { name: 'Hollow Soldier', hp: 105, damage: 16, poise: 44, xp: 24, glints: 11, sight: 430, speed: 60, chase: 140, w: 34, h: 82 },
+  hollow: { name: 'Hollow Soldier', hp: 130, damage: 20, poise: 80, xp: 24, glints: 11, sight: 430, speed: 60, chase: 140, w: 34, h: 82 },
   gloomwing: { name: 'Gloomwing', hp: 30, damage: 12, poise: 10, xp: 15, glints: 7, sight: 470, speed: 80, chase: 190, w: 40, h: 34 },
   brute: { name: 'Bramble Brute', hp: 340, damage: 28, poise: 200, xp: 85, glints: 45, sight: 400, speed: 42, chase: 95, w: 74, h: 128 },
   burrower: { name: 'Burrower', hp: 70, damage: 18, poise: 26, xp: 36, glints: 17, sight: 420, speed: 60, chase: 170, w: 56, h: 44 },
