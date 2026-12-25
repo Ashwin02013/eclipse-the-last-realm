@@ -1,3 +1,4 @@
+import { FLOW } from '../data/survival';
 import { MODES, type ModeId, type ModeRules } from './GameConfig';
 import { ITEMS, type Slot, type Stats } from '../data/items';
 import { SKILLS } from '../data/skills';
@@ -51,6 +52,9 @@ class RunHolder {
   data: RunData = newRun(0, 'normal');
   /** Fills as blows land; a full measure calls the celestial form. Not saved. */
   charge = 0; celestial = 0;
+  /** Combat flow. Not saved. */
+  flow = 0;
+  get flowTier() { return FLOW.steps.filter((n) => this.flow >= n).length; }
   /** How much harder this room hits than it was built to. Set by the scene for later cycles. */
   heat = 1;
   /** Difficulty, with any modifiers and New Game Plus cycles folded in. */
@@ -72,7 +76,7 @@ class RunHolder {
   get regen() { return 3.2 + this.stat('regen'); }
   attackPower(weapon: string) {
     const w = ITEMS[weapon];
-    return (w?.damage ?? 10) * (1 + 0.15 * (this.data.temper[weapon] ?? 0)) * (1 + 0.06 * (this.data.level - 1)) * (1 + this.stat('power')) * (this.skill('edge') ? 1.1 : 1) * (this.celestial > 0 ? 1.6 : 1) * (this.data.mods.includes('glass') ? 2 : 1);
+    return (w?.damage ?? 10) * (1 + 0.15 * (this.data.temper[weapon] ?? 0)) * (1 + 0.06 * (this.data.level - 1)) * (1 + this.stat('power')) * (this.skill('edge') ? 1.1 : 1) * (this.celestial > 0 ? 1.6 : 1) * (1 + FLOW.power * this.flowTier) * (this.data.mods.includes('glass') ? 2 : 1);
   }
   xpNeeded(level = this.data.level) { return Math.round(60 * Math.pow(level, 1.35)); }
   /** Draughts a shrine gives back. */

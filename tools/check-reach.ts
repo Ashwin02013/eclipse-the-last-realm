@@ -6,6 +6,8 @@ import { Cell } from '../src/systems/physics/Grid';
 import { overlap } from '../src/utils/math';
 import { ENVS } from '../src/data/realm';
 
+/** TAP=1 plays like a thumb on glass: every jump is a tenth of a second long. */
+const TAP = !!process.env.TAP;
 const DT = 1 / 60, HOLD = 6;
 const clone = (m: PlayerMotor) => { const n = Object.assign(new PlayerMotor(0, 0), m); n.body = Object.assign(Object.create(Object.getPrototypeOf(m.body)), m.body); n.events = []; return n; };
 type Case = [room: string, from: string, ab: { double: boolean; wall: boolean }, openGates: boolean, must: string[], mustNot: string[]];
@@ -56,7 +58,7 @@ for (const [room, from, ab, open, must, mustNot] of cases) {
   const s = at && at.type !== 'exit' ? at : exitSpawn(r, from);
   const targets = r.objects.filter((o) => ['exit', 'mote', 'cache', 'chest', 'orb', 'brazier', 'shrine', 'lore', 'lantern', 'glyph', 'ember', 'folk', 'keeper'].includes(o.type));
   const env = ENVS.find((e) => room.startsWith(`${e.id}_`))?.phys, zones = r.objects.filter((o) => o.type === 'vent'), caps = env || room.includes('_') ? r.objects.filter((o) => o.type === 'cap') : [], doors = r.objects.filter((o) => o.type === 'portal');
-  if (room.includes('_')) for (const o of r.objects) if (o.type === 'crumble' || o.type === 'veil') for (let x = o.x / 48; x < (o.x + o.w) / 48; x++) grid.set(x, o.y / 48, Cell.OneWay);
+  if (TAP || room.includes('_')) for (const o of r.objects) if (o.type === 'crumble' || o.type === 'veil') for (let x = o.x / 48; x < (o.x + o.w) / 48; x++) grid.set(x, o.y / 48, Cell.OneWay);
   // Wall climbing multiplies the states, so those searches use a coarser net.
   const Q = ab.wall ? 40 : 24, V = ab.wall ? 450 : 300;
   const seen = new Set<string>(), got = new Set<string>();
@@ -67,8 +69,9 @@ for (const [room, from, ab, open, must, mustNot] of cases) {
     for (const m of q) for (const x of [-1, 0, 1]) for (const act of [0, 1, 2, 3]) {
       if (act === 2 && x === 0) continue;
       const n = clone(m); let dead = false;
+      const press = act === 1 || act === 3, up = press && (n.body.grounded || n.coyote > 0 || !n.usedDouble || n.wall !== 0) ? HOLD : 0;
       for (let i = 0; i < HOLD && !dead; i++) {
-        n.step(grid, { x, y: act === 3 ? 1 : ab.wall && x ? -1 : 0, jumpPressed: (act === 1 || act === 3) && i === 0, jumpHeld: act === 1 || n.jumping, dodgePressed: act === 2 && i === 0 }, ab, DT);
+        n.step(grid, { x, y: act === 3 ? 1 : ab.wall && x ? -1 : 0, jumpPressed: (act === 1 || act === 3) && i === 0, jumpHeld: TAP ? i < up : act === 1 || n.jumping, dodgePressed: act === 2 && i === 0 }, ab, DT);
         const b = n.body; for (const v of zones) if (Math.abs(b.x - v.x) < 38 && b.y > v.y - 330 && b.y < v.y + 6) { b.vy = Math.max(-760, b.vy - 6400 * DT); b.grounded = false; n.jumping = false; n.usedDouble = n.usedDash = false; }
         if (grid.atPx(b.x, b.y - 10) === Cell.Thorns) dead = true;
         const box = b.rect();

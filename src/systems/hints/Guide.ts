@@ -1,3 +1,4 @@
+import { SIGNATURES } from '../../entities/bosses/Signatures';
 import { TILE } from '../../core/GameConfig';
 import { run } from '../../core/RunState';
 import type { Foe, Futile } from '../../core/World';
@@ -27,7 +28,7 @@ const WEAK = {
 };
 const FIRST: Record<string, string> = {
   stag: 'Watch its shoulders. When it lowers its head it is about to charge: jump over it, then strike while it turns.', guardian: 'Its shield stops everything from the front. Lead it under one of the two bells and strike the bell to stun it, or break the shield with charged blows.',
-  devourer: 'When it opens its mouth and breathes in, throw Flame into it. It swallows the fire and is stunned.', sentinel: 'Break its stone hands first. While they are gone its core is open.', warden: 'It fights the way you do. Do not swing without pause. Block or dodge its combination, then answer with two or three cuts.',
+  devourer: 'Watch the floor. A lit ring shows where it will come up or bite: step out of it, then strike while its head is down. When it opens its mouth and breathes in, throw Flame into it. It swallows the fire and lies stunned.', sentinel: 'Break its stone hands first. While they are gone its core is open.', warden: 'It fights the way you do. Do not swing without pause. Block or dodge its combination, then answer with two or three cuts.',
 };
 
 /** The room and object that carry an id. */
@@ -40,7 +41,7 @@ const KEEPER: Record<string, string> = { stag: 'the Hollow Stag', guardian: 'the
 export class Guide {
   /** Defeats by the same keeper, kept while the game is open. */
   static losses: Record<string, number> = {};
-  private score = new Map<string, number>(); private tip: { id: string; make: () => Advice } | null = null; private quiet = new Map<string, number>(); private t = 0; private vy = 0; private act: unknown = null; private jumps: { t: number; x: number; y: number }[] = []; private mark = -1; private idle = 0;
+  private score = new Map<string, number>(); private tip: { id: string; make: () => Advice } | null = null; private quiet = new Map<string, number>(); private t = 0; private vy = 0; private act: unknown = null; private jumps: { t: number; x: number; y: number }[] = []; private mark = -1; private idle = 0; private under: { t: number; x: number; y: number }[] = [];
   constructor(private w: GuideWorld) { const b = w.bossId; if (b && (Guide.losses[b] ?? 0) >= 2) this.offer(`boss_${b}`, () => this.boss(b)); }
   get active() { return !!this.tip; }
   /** Called when a blow or a step achieved nothing. */
@@ -50,11 +51,13 @@ export class Guide {
     this.t += dt; const { player, room } = this.w, m = player.motor, b = m.body, push = this.w.pressX, jumped = b.vy < -500 && this.vy > -300, struck = player.act !== this.act && player.act?.k === 'strike'; this.vy = b.vy; this.act = player.act;
     for (const [id, s] of this.score) this.score.set(id, Math.max(0, s - dt * 0.12)); let blocked = false;
     for (const o of room.objects) {
-      if (!this.closed(o)) continue; const dx = o.x + o.w / 2 - b.x, near = Math.abs(dx) < o.w / 2 + 44 && b.y > o.y - 30 && b.y < o.y + o.h + 60; if (!near) continue; blocked = true; const id = String(o.props.id ?? o.type), toward = Math.abs(push) > 0.3 && Math.sign(push) === Math.sign(dx);
+      if (!this.closed(o)) continue; const dx = o.x + o.w / 2 - b.x, air = b.grounded ? 0 : 130, near = Math.abs(dx) < o.w / 2 + 44 + air && b.y > o.y - 30 - air && b.y < o.y + o.h + 60; if (!near) continue; blocked = true; const id = String(o.props.id ?? o.type), toward = Math.abs(push) > 0.3 && Math.sign(push) === Math.sign(dx);
       this.add(id, (toward ? dt : 0) + (jumped ? 0.7 : 0) + (struck ? 0.6 : 0), () => this.barrier(o));
     }
     // Jumping at the same bare wall over and over.
     if (jumped && !blocked) { this.jumps = this.jumps.filter((j) => this.t - j.t < 9 && Math.abs(j.x - b.x) < 60 && Math.abs(j.y - b.y) < 130); this.jumps.push({ t: this.t, x: b.x, y: b.y }); if (this.jumps.length >= 6 && Math.abs(push) > 0.3 && this.wallAhead(Math.sign(push))) { this.jumps = []; this.offer('wall', () => this.wall()); } }
+    // Jumping under a ledge that a second leap would reach.
+    if (jumped && !this.w.fighting) { this.under = this.under.filter((j) => this.t - j.t < 12 && Math.abs(j.x - b.x) < 260 && Math.abs(j.y - b.y) < 24); if (!player.motor.usedDouble) this.under.push({ t: this.t, x: b.x, y: b.y }); if (this.under.length >= 5) { const l = this.ledge(); this.under = []; if (l) this.offer('leap', () => this.leap(l)); } }
     // Nothing new for a long time: say where the road goes.
     if (this.w.fighting) this.idle = 0; else { const n = Object.keys(run.data.flags).length * 1000 + Object.values(run.data.explored).reduce((a, v) => a + v.length, 0); if (n !== this.mark) { this.mark = n; this.idle = 0; } this.idle += dt; if (this.idle > 150) { this.idle = 0; this.offer('lost', () => this.lost()); } }
     if (this.tip && !this.tip.id.startsWith('boss_') && this.tip.id !== 'lost') { const o = room.objects.find((q) => String(q.props.id ?? q.type) === this.tip!.id && ['gate', 'wall', 'floor', 'bars'].includes(q.type)); if (o && !this.closed(o)) this.tip = null; }
@@ -102,15 +105,24 @@ export class Guide {
     if (f === 'shade') { const l = o('lantern') ?? o('lamp'); return { lines: ['Shades cannot be cut in the dark.', `Light a lamp with ${k('ability')} and fight beside it, or hit the shade itself with ${k('ability')}. While it is lit, your blade will bite.`], look: l ? mid(l) : null }; }
     return { lines: ['This one blocks everything from the front.', `Dodge through it with ${k('dodge')} and strike its back, or hold ${k('attack')} for a charged blow that breaks its guard.`], look: null };
   }
+  /** The nearest ledge three to six blocks up that has room to stand on. */
+  private ledge(): Look | null {
+    const b = this.w.player.motor.body, r = this.w.room, at = (x: number, y: number) => (x < 0 || y < 0 || x >= r.w || y >= r.h ? Cell.Solid : (r.cells[y * r.w + x] as Cell)), X = Math.floor(b.x / TILE), Y = Math.floor((b.y - 3) / TILE) + 1; let best: Look | null = null, far = 99;
+    for (let dx = -7; dx <= 7; dx++) for (let up = 3; up <= 6; up++) { const c = at(X + dx, Y - up); if ((c !== Cell.OneWay && c !== Cell.Solid) || at(X + dx, Y - up - 1) !== Cell.Empty || at(X + dx, Y - up - 2) !== Cell.Empty) continue; const d = Math.abs(dx) + up; if (d < far) { far = d; best = { x: (X + dx + 0.5) * TILE, y: (Y - up) * TILE }; } } return best;
+  }
+  private leap(l: Look): Advice { return { lines: ['You can get up there. It takes two leaps.', `Press ${k('jump')}, and when you are at the top of the jump, press it again.`, `The nearest ledge is ${Math.abs(l.x - this.w.player.motor.body.x) < 1.6 * TILE ? 'right above you' : l.x < this.w.player.motor.body.x ? 'up to the left' : 'up to the right'}. Go from ledge to ledge.`], look: l }; }
   private wall(): Advice {
+    const up = can('double') ? this.ledge() : null; if (up && !can('wall')) return this.leap(up);
     const O = this.w.room.objects, b = this.w.player.motor.body, near = (t: string) => O.filter((q) => q.type === t).sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0], p = near('portal'), v = near('vent'), c = near('cap');
     if (p && Math.abs(p.x - b.x) < 14 * TILE) return { lines: ['This wall is too high to jump.', `Use the glowing door ${this.toward(mid(p))}. Stand in it and ${ui.useIt}. It leads to the other side.`], look: mid(p) };
     if (can('wall')) return { lines: ['You can climb this.', `Jump at the wall and keep holding toward it. Then hold ${k('up')} to climb, or press ${k('jump')} to spring away.`], look: null };
     if (v && Math.abs(v.x - b.x) < 14 * TILE) return { lines: ['This is too high to jump.', `There is a vent ${this.toward(mid(v))}. Stand in its breath and it will carry you up.`], look: mid(v) }; if (c && Math.abs(c.x - b.x) < 14 * TILE) return { lines: ['This is too high to jump.', `There is a wide mushroom cap ${this.toward(mid(c))}. Land on it and it will throw you upward.`], look: mid(c) };
     const g = this.lost(); return { lines: ['This wall is too high for you now. Later you will learn to climb it.', ...g.lines], look: g.look };
   }
+  /** Glints that would help and are not being used. */
+  private stronger(): string[] { const d = run.data, t = d.temper[d.equipped.weapon] ?? 0; return !d.trial && t < 3 && d.glints >= 60 + t * 55 ? [`You are carrying ${d.glints} glints. ${run.data.explored.gallery ? 'Perrin in the Crystal Gallery' : 'Wren at Rootway Crossing'} can temper your weapon: 15% more damage each time. You can travel there from any shrine.`] : []; }
   private boss(id: string): Advice {
-    const e = ENVS.find((q) => q.id === id), tip = e ? WEAK[e.boss.weak as keyof typeof WEAK] : FIRST[id]; return { lines: [`${e ? e.boss.name : 'This keeper'} is strong, but there is a way.`, tip, `Raise ${k('guard')} just as a blow lands to parry it. That opens any keeper for a moment. Drink with ${k('heal')} when you are far away from it, not beside it.`], look: null };
+    const e = ENVS.find((q) => q.id === id), tip = e ? WEAK[e.boss.weak as keyof typeof WEAK] : FIRST[id]; return { lines: [`${e ? e.boss.name : 'This keeper'} is strong, but there is a way.`, tip, ...this.stronger(), ...(e ? [`${SIGNATURES[e.id].name}: ${SIGNATURES[e.id].tip}`] : []), `Raise ${k('guard')} just as a blow lands to parry it. That opens any keeper for a moment. Drink with ${k('heal')} when you are far away from it, not beside it.`], look: null };
   }
   /** The next step in a few words for the screen, and in full for the map. */
   next(): { short: string; full: string } | null {

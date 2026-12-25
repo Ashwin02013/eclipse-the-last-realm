@@ -16,6 +16,11 @@ export const LOOKS: Record<string, Look> = {
   deadcity: { rock: 'cobble', cap: 'slab', flora: 'bone' }, marsh: { rock: 'flesh', cap: 'moss', flora: 'reed' }, sunken: { rock: 'coral', cap: 'moss', flora: 'coral' }, tower: { rock: 'panel', cap: 'plank', flora: 'scrap' }, domain: { rock: 'block', cap: 'slab', flora: 'gilt' },
   voidlands: { rock: 'facet', cap: 'slab', flora: 'star' }, sky: { rock: 'block', cap: 'moss', flora: 'reed' }, dimension: { rock: 'panel', cap: 'glass', flora: 'star' }, sanctuary: { rock: 'brick', cap: 'slab', flora: 'gilt' }, realm: { rock: 'basalt', cap: 'crust', flora: 'nerve' },
 };
+/** What a footstep sounds like here. */
+export function footing(theme: string): string {
+  const { rock, cap } = LOOKS[theme] ?? LOOKS.woods; const byCap: Record<string, string> = { plank: 'step_wood', slab: 'step_stone', snow: 'step_snow', glass: 'step_glass', crust: 'step_ash', flesh: 'step_wet', gold: 'step_glass' };
+  return byCap[cap] ?? (rock === 'cobble' || rock === 'block' || rock === 'brick' ? 'step_stone' : 'step');
+}
 type R = () => number;
 const HOT = new Set(['lava', 'void']);
 

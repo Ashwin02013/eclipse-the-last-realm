@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { DEPTH, STEP, TILE, VIEW_H, VIEW_W } from '../core/GameConfig';
 import { bus } from '../core/EventBus';
 import { Trail } from '../systems/hints/Trail';
+import { footing } from '../systems/world/Ground';
 import { closeUp } from '../ui/CloseUp';
 import { objective } from '../ui/MapView';
 import { REMEDY, SURVIVAL, type Tier } from '../data/survival';
@@ -41,7 +42,7 @@ import { Cell, type Grid } from '../systems/physics/Grid';
 import { Guide } from '../systems/hints/Guide';
 import { quests } from '../systems/quests/QuestLog';
 import { Save } from '../systems/save/Save';
-import { Atmosphere } from '../systems/world/Atmosphere';
+import { Atmosphere, spell } from '../systems/world/Atmosphere';
 import { Backdrop } from '../systems/world/Backdrop';
 import { exitSpawn, makeGrid, ROOMS, type RoomDef, type RoomObject } from '../systems/world/Rooms';
 import { Terrain } from '../systems/world/TerrainPainter';
@@ -101,19 +102,21 @@ export class GameplayScene extends Phaser.Scene {
     // Someone who has already been past this room must be able to walk back through it.
     if (a.exit === 'east' && !run.has(`seen_${r.id}`)) for (const o of r.objects) if (o.type === 'gate' && !o.props.open && r.objects.some((q) => q.props.main && q.props.opens === `${r.id}_door`)) run.set(String(o.props.id));
     this.grid = makeGrid(r); this.light = new Lighting(this, th.ambient); this.fx = new Fx(this, this.light); this.fx.shakeOn = ui.settings.shake; this.game.registry.set('numbers', ui.settings.numbers); this.registry.set('numbers', ui.settings.numbers);
-    this.back = new Backdrop(this, th, r.id); this.ter = new Terrain(this, this.grid, th, r.id); this.air = new Atmosphere(this, th, r.id, this.grid, this.light, this.fx); this.setLite(ui.settings.lite);
+    // Keepers' halls keep their own weather.
+    const sky = run.data.trial || r.objects.some((o) => ['keeper', ...Object.keys(STAGES)].includes(o.type)) ? th : spell(th, run.data.playtime); if (sky.weather !== th.weather && (sky.weather === 'storm' || sky.weather === 'drizzle')) this.light.ambient = Phaser.Display.Color.IntegerToColor(th.ambient).darken(sky.weather === 'storm' ? 26 : 13).color;
+    this.back = new Backdrop(this, th, r.id); this.ter = new Terrain(this, this.grid, th, r.id); this.air = new Atmosphere(this, sky, r.id, this.grid, this.light, this.fx); this.setLite(ui.settings.lite);
     const self = this; this.asWorld = { scene: this, get grid() { return self.grid; }, fx: this.fx, light: this.light, input: this.input2, get shots() { return self.shots; }, get player() { return self.player; }, get foes() { return self.foes; }, get time() { return self.time2; }, futile: (f) => this.guide?.futile(f), dropGlints: (x, y, n) => this.glints.drop(x, y, n), onPlayerDeath: () => this.died(), after: (t, f) => this.after(t, f), slow: (s, q) => this.slowFor(s, q), reward: (t, x, y) => this.payout(t, x, y), lit: (x, y) => this.isLit(x, y) };
     const env = this.envOf(r.id), later = run.data.cycle > 0 && !env; run.heat = later ? 1.8 : 1;
     this.shots = new Shots(this.asWorld); this.glints = new Glints(this.asWorld);
 
     let at = { x: a.x ?? 0, y: a.y ?? 0, dir: a.dir ?? (1 as 1 | -1) }; const st = r.objects.find((o) => o.type === 'start'); if (a.exit) at = exitSpawn(r, a.exit); else if (!a.x || !a.y) at = st ? { x: st.x, y: st.y, dir: 1 } : exitSpawn(r, 'west');
-    this.player = new Player(this, this.light, at.x, at.y); this.player.bind(this.asWorld); this.player.place(at.x, at.y, at.dir); this.player.lava = env?.hazard === 'lava'; Object.assign(this.player.motor.env, { ice: env?.phys?.ice ?? 0, wind: env?.phys?.wind ?? 0, grav: env?.phys?.grav ?? 1 }); this.placeObjects(r); this.pairPortals();
+    this.player = new Player(this, this.light, at.x, at.y); this.player.bind(this.asWorld); this.player.place(at.x, at.y, at.dir); this.player.lava = env?.hazard === 'lava'; this.player.footing = footing(r.theme); run.flow = 0; Object.assign(this.player.motor.env, { ice: env?.phys?.ice ?? 0, wind: env?.phys?.wind ?? 0, grav: env?.phys?.grav ?? 1 }); this.placeObjects(r); this.pairPortals();
     if (later) for (const f of this.foes) if (f === this.boss) { const b = f as unknown as { hp: number; maxHp: number }; b.hp = b.maxHp = b.maxHp * 2.6; }
     this.ter.tufts.forEach((t) => { const im = this.add.image(t.x, t.y, `tuft${t.k}`).setOrigin(0.5, 1).setScale(0.5).setTint(Phaser.Display.Color.HexStringToColor(t.k === 2 ? '#e8e0c0' : th.plant).color).setDepth(t.k === 1 ? DEPTH.front : DEPTH.prop); this.tufts.push({ im, x: t.x, bend: 0 }); }); this.ter.glows.forEach((g, i) => { if (i % 2 === 0) this.light.add({ x: g.x, y: g.y, r: 130, color: Phaser.Display.Color.HexStringToColor(th.plant).color, a: 0.5 }); });
 
     this.guide = new Guide({ room: r, get player() { return self.player; }, get foes() { return self.foes; }, get fighting() { return self.bossState === 'fight' || self.sealed; }, bossId: this.stage ? (Object.entries(STAGES).find(([, v]) => v === this.stage)?.[0] ?? null) : null, shut: (id) => this.gates.get(id)?.shut ?? false, get pressX() { return self.input2.x; } }); ui.hint(false); this.trail = new Trail(this, r, this.grid); this.goal = ''; this.goalT = 2.2; ui.next = () => (run.data.trial ? null : this.guide.next());
     run.data.room = r.id; run.data.x = at.x; run.data.y = at.y; bus.emit('room:entered', { id: r.id }); this.cam.x = at.x - VIEW_W / 2; this.cam.y = at.y - VIEW_H * 0.62; this.camera(0, true); this.cameras.main.fadeIn(420, 3, 5, 10);
-    ui.hud(!a.intro); ui.letterbox(false); audio.setAmbience(th.ambience); const stage = this.stage as Stage | null, freed = run.has('boss_guardian'); if (stage) { void audio.setMusic('clearing'); void audio.prepare(stage.music[0]).then(() => audio.prepare(stage.music[1])); } else void audio.setMusic(r.id === 'clearing' ? 'woods' : freed && (r.music === 'village' || r.id === 'chapel') ? 'hearth' : r.music);
+    ui.hud(!a.intro); ui.letterbox(false); audio.setAmbience(sky.ambience); const stage = this.stage as Stage | null, freed = run.has('boss_guardian'); if (stage) { void audio.setMusic('clearing'); void audio.prepare(stage.music[0]).then(() => audio.prepare(stage.music[1])); } else void audio.setMusic(r.id === 'clearing' ? 'woods' : freed && (r.music === 'village' || r.id === 'chapel') ? 'hearth' : r.music);
     const first = !run.has(`seen_${r.id}`); run.set(`seen_${r.id}`); if (!a.intro) { if (first) this.after(0.5, () => ui.banner(r.title, this.placeLine(r))); if (!a.wake) this.save(); if (first && env && r.id.endsWith('_a') && ['valley', 'lake', 'deadcity', 'voidlands'].includes(env.id) && !run.data.trial) this.after(0.1, () => ui.cards([...(env.id === 'valley' ? END_CARD : []), `Chapter ${['', '', 'Two', 'Three', 'Four', 'Five'][env.ch]}`, CHAPTER_NAMES[env.ch]], () => ui.banner(r.title, this.placeLine(r)))); }
     if (a.intro) { this.player.frozen = true; this.player.act = { k: 'rest', t: 0 }; ui.cards([...INTRO, 'Chapter One', CHAPTER_NAMES[1]], () => { ui.hud(true); ui.banner(r.title, this.placeLine(r)); this.after(0.7, () => (this.player.frozen = false)); this.save(); }); }
     if (a.wake) { this.player.rest(); this.save(); }

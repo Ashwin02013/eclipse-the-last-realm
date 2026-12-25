@@ -4,7 +4,7 @@ import { run } from '../../core/RunState';
 import { bus } from '../../core/EventBus';
 import type { Affliction, Blow, BlowResult, Foe, World } from '../../core/World';
 import { FINISH, RIPOSTE, TRAIL, WEAPONS, type Strike } from '../../data/weapons';
-import { SURVIVAL, type Remedy } from '../../data/survival';
+import { FLOW, SURVIVAL, type Remedy } from '../../data/survival';
 import { audio } from '../../systems/audio/Audio';
 import { health } from '../../systems/combat/Health';
 import { flameDamage, incoming, playerDamage } from '../../systems/combat/Damage';
@@ -120,7 +120,7 @@ export class Player {
       case 'roll': audio.play('roll'); fx.burst('dust', b.x, b.y, 5, 0xb8d0c8); break;
       case 'dash': audio.play('dash'); fx.sprite('thrust', b.x, b.y - 40, { rot: m.facing > 0 ? 0 : Math.PI, sx: 0.9, sy: 0.9, tint: 0xffb060, ms: 220 }); break;
     }
-    if (b.grounded && Math.abs(b.vx) > 60 && m.dodge === 'none') { this.stepPh += Math.abs(b.vx) / 120 / 74; if (this.stepPh > 1) { this.stepPh -= 1; audio.play('step', 0.7); if (Math.abs(b.vx) > 240) fx.burst('dust', b.x - m.facing * 8, b.y, 1, 0xa8c0b8); } }
+    if (b.grounded && Math.abs(b.vx) > 60 && m.dodge === 'none') { this.stepPh += Math.abs(b.vx) / 120 / 74; if (this.stepPh > 1) { this.stepPh -= 1; const wet = this.w.grid.atPx(b.x, b.y - 6) === Cell.Water; audio.play(wet ? 'step_wet' : b.onOneWay && this.footing === 'step' ? 'step_wood' : this.footing, 0.7, this.stepPh > 0.5 ? 1.06 : 0.97); if (Math.abs(b.vx) > 240) fx.burst('dust', b.x - m.facing * 8, b.y, 1, 0xa8c0b8); } }
     if (m.wall && b.vy > -10 && Math.random() < 0.08) fx.burst('dust', b.x + m.wall * 15, b.y - 40, 1, 0xb8d0c8);
   }
 
@@ -232,7 +232,8 @@ export class Player {
       if (res === 'blocked') this.w.futile('shield');
       if (res === 'immune') continue;
       if (res === 'hit') { if (id === 'twins') { this.frenzy = Math.min(1, this.frenzy + 0.14); this.frenzyT = 1.5; } else if (id === 'greatsword') audio.play('slam', 0.3, 1.7); else if (id === 'spear') audio.play('spike', tip ? 0.5 : 0.25, 1.5); if (tip) fx.ring(x, y, 60, 0xa8d4ff, 220); if (a.victim) { fx.ring(x, y, 190, 0xfff0c0, 420); fx.burst('spark', x, y, 26, 0xffe6b0, f); fx.burst('soul', x, y, 14, 0xffd890); if (!e.alive) { const d = run.data; health.mend(Math.round(run.maxHp * 0.05)); d.energy = Math.min(run.maxEnergy, d.energy + 10); fx.shake(6); } } }
-      if (res === 'hit') { if (run.data.abilities.celestial && run.celestial <= 0) run.charge = Math.min(100, run.charge + (a.charged ? 9 : 4) * (this.wd.id === 'twins' ? 0.6 : 1)); run.data.energy = Math.min(run.maxEnergy, run.data.energy + (a.charged ? 7 : 4)); fx.stop(a.s.stop * (crit ? 1.4 : 1)); fx.shake(a.s.shake * (crit ? 1.4 : 1)); }
+      if (res === 'hit') this.rise(a.charged || !!a.victim ? 2 : 1);
+      if (res === 'hit') { if (run.data.abilities.celestial && run.celestial <= 0) run.charge = Math.min(100, run.charge + (a.charged ? 9 : 4) * (this.wd.id === 'twins' ? 0.6 : 1)); run.data.energy = Math.min(run.maxEnergy, run.data.energy + (a.charged ? 7 : 4) + run.flowTier); fx.stop(a.s.stop * (crit ? 1.4 : 1)); fx.shake(a.s.shake * (crit ? 1.4 : 1)); }
       if (a.s.swing === 'plunge') { b.vy = -660; b.grounded = false; this.motor.usedDouble = false; this.motor.usedDash = false; this.act = null; return; }
       if (b.grounded) b.vx = -f * (res === 'blocked' ? 210 : 40);
     }
@@ -255,7 +256,7 @@ export class Player {
       const hx = b.x + m.facing * 26, hy = b.y - 52;
       if (this.act.t < run.rules.parryWindow * (run.skill('patient') ? 1.4 : 1) && o.parryable) {
         audio.play('parry'); fx.stop(0.13); fx.shake(7); fx.flash(0xfff0d0, 0.28, 160); fx.ring(hx, hy, 150, 0xffe0a0); fx.burst('spark', hx, hy, 26, 0xffe6b0, m.facing); fx.light.flash(hx, hy, 420, 0xffe0a0, 1);
-        d.energy = Math.min(run.maxEnergy, d.energy + 14); this.invuln = 0.35; this.act.t = 0; this.riposte = 0.7; o.source?.onParried(); return 'parried';
+        d.energy = Math.min(run.maxEnergy, d.energy + 14); this.invuln = 0.35; this.act.t = 0; this.riposte = 0.7; this.rise(3); o.source?.onParried(); return 'parried';
       }
       const cost = o.dmg * (run.skill('patient') ? 0.45 : 0.9);
       if (d.energy >= cost) { d.energy -= cost; audio.play('block'); fx.burst('spark', hx, hy, 8, 0xc8d8f0, m.facing); fx.shake(3); b.vx = dir * o.knock * 0.7; this.invuln = 0.12; this.riposte = 0.55; this.lose(Math.round(incoming(o.dmg) * 0.15)); return 'blocked'; }
@@ -273,10 +274,12 @@ export class Player {
     const no = health.refuse(k); if (no) { audio.play('back'); fx.number(b.x, b.y - 96, no, '#c8c0b0'); this.rested = 0.3; return; }
     this.act = { k: 'remedy', item: k, t: 0, done: false, clicked: false }; this.combo = 0; this.attackBuf = 0; b.vx *= 0.3; audio.play('linen', 0.5, 1.4); if (k === 'adrenaline') this.w.slow(SURVIVAL.adrenaline.slow, true);
   }
+  /** The sound of the ground here. */
+  footing = 'step';
   private rested = 0; private beat = 0; private breath = 0; private held: Remedy | null = null; private backIm!: Phaser.GameObjects.Image;
   /** While the bonus lasts: a heartbeat that slows as it runs out, and hard breathing under it. */
   private rush(dt: number) {
-    this.rested -= dt; const had = run.data.bonus > 0; health.tick(dt); if (!had || !this.alive) return;
+    this.ebb(dt); this.rested -= dt; const had = run.data.bonus > 0; health.tick(dt); if (!had || !this.alive) return;
     if (run.data.bonus <= 0) { audio.play('back', 0.6, 0.7); return; } const k = Math.min(1, health.left / 20);
     this.beat -= dt; if (this.beat <= 0) { this.beat = 1.02 - 0.42 * k; audio.play('heart', 0.35 + 0.35 * k); } this.breath -= dt; if (this.breath <= 0) { this.breath = 2.7 - 0.8 * k; audio.play('breath', 0.16 + 0.12 * k); }
     if (Math.random() < dt * 9 * k) this.w.fx.burst('ember', this.body.x + rnd(-14, 14), this.body.y - rnd(10, 74), 1, 0xffb050);
@@ -288,7 +291,15 @@ export class Player {
     this.lost = a?.k === 'remedy' && !a.done; this.backIm.setVisible(!!this.held); if (this.held) this.backIm.setTexture(`wp_${run.data.equipped.weapon}`).setPosition(this.rig.neck.x - f * 9, this.rig.neck.y - 4).setScale(0.345 * f, 0.345).setRotation(0.5 * f);
   }
   private lost = false;
-  private lose(n: number) { if (health.hurt(n)) this.fall(); }
+  /** Landing blows without being hit builds flow: three steps, each hitting harder and giving back more energy. A parry counts for three. */
+  private rise(n: number) {
+    const was = run.flowTier; run.flow = Math.min(FLOW.full, run.flow + n * (this.wd.id === 'twins' ? 0.6 : this.wd.id === 'greatsword' ? 1.5 : 1)); this.flowT = FLOW.keep; const { fx } = this.w, b = this.body;
+    if (run.flowTier > was && !run.has('told_flow')) { run.set('told_flow'); bus.emit('toast', { text: 'Flow', sub: 'Keep landing blows without being hit: each step hits harder' }); }
+    if (run.flowTier > was) { audio.play('flow', 0.7, 0.84 + run.flowTier * 0.16); fx.ring(b.x, b.y - 44, 90 + run.flowTier * 30, 0x9fe8ff, 340); fx.number(b.x, b.y - 118, ['', 'Flow', 'Deep flow', 'Full flow'][run.flowTier], '#b8f0ff', run.flowTier === 3); }
+  }
+  private flowT = 0;
+  private ebb(dt: number) { if (run.flow <= 0) return; this.flowT -= dt; if (this.flowT <= 0) run.flow = Math.max(0, run.flow - dt * 5); if (run.flowTier && this.act?.k === 'strike' && Math.random() < 0.16 * run.flowTier) this.w.fx.burst('ember', this.rig.tip.x, this.rig.tip.y, 1, 0x9fe8ff); }
+  private lose(n: number) { if (n > 4) run.flow = Math.max(0, run.flow - (this.act?.k === 'guard' ? 1.5 : FLOW.full)); if (health.hurt(n)) this.fall(); }
   private hurt(n: number) {
     const { fx } = this.w, b = this.body; this.motor.cancelDodge(); this.act = { k: 'hurt', t: 0 }; this.invuln = 0.95; this.flashT = 0.1;
     audio.play('hurt'); fx.stop(0.07); fx.shake(9); fx.flash(0xb01838, 0.26, 240); fx.burst('ember', b.x, b.y - 44, 18, 0xff7040); this.lose(n);

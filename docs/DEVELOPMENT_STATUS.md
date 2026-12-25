@@ -1,10 +1,10 @@
 # Development status
 
-Version 1.5.2, 24 December 2026. Complete from the first room to all three endings, and tested by scripts.
+Version 1.6.2, 25 December 2026. Complete from the first room to all three endings, and tested by scripts.
 
 ## Built
 - 25 environments, 154 rooms, one continuous road from Whispering Woods to The Last Realm.
-- 25 bosses with three phases each. The twenty in Chapters 2 to 5 share one engine: five body types, 24 moves and five weaknesses, combined differently for each boss.
+- 25 bosses with three phases each. The twenty in Chapters 2 to 5 share one engine (five body types, 24 moves, five weaknesses), and each has one signature move that no other boss has.
 - 13 enemy kinds, and six elemental variants that change damage, colour, death effect and behaviour.
 - 12 abilities, six weapons, seven equipment slots, 61 items, four skill paths.
 - Burning, chill and poison on the player. Lava, ice, wind, low gravity, vents, icicles, crumbling ledges, portals.
@@ -15,6 +15,25 @@ Version 1.5.2, 24 December 2026. Complete from the first room to all three endin
 ## Not built
 - Townsfolk schedules. They stay in one place.
 - Chapters 2 to 5 share a six-room plan per environment. Layout, hazards, foes and scenery differ, but they are less individual than Chapter 1.
+
+## New in 1.6.2
+- **The Cave Devourer is fairer.** Its bite used to follow its eruption with no warning, and in the third phase an eruption gave a quarter of a second. Now the place it will strike is fixed and lit for at least 0.56 seconds, in every phase. Its blows take 15 to 25% less, its pull is weaker, its health is 2650 instead of 3000, and falling stones are no longer followed at once by an eruption.
+- The hint after two losses explains the lit ground, and says so when unspent glints could make your weapon stronger.
+- `tools/devourer.mjs` plays the fight with a reaction time of 0.3 seconds, at level 9 with a plain sword.
+
+## New in 1.6.1
+- **The way out of the Burrow.** On a phone people tap jump, and two quick taps rise a little over four blocks. The only ledge out of the bottom cave was five blocks up. There are now steps of two and three blocks. The pit under Candle Square had the same flaw and has a ledge too.
+- **The second leap always goes its full height**, however short the tap. Its greatest height is unchanged.
+- **A hint for jumping under a ledge.** Five leaps in the same place without getting higher now offers advice about leaping twice, and the camera shows the ledge.
+- `npm run taps` checks every room using quick taps only. `tools/leap.mjs` plays the climb out of the Burrow in the real game.
+
+## New in 1.6.0
+- **Twenty signature moves**, one for each keeper of Chapters 2 to 5 (`src/entities/bosses/Signatures.ts`). Each has its own rules, its own answer, and a real opening for a player who finds it. A signature comes about nine seconds into the fight, at the start of phases two and three, and then every 16 to 24 seconds. After two losses the hint explains the answer.
+- **Combat flow.** Landing blows without being hit fills three steps under the health bar: 5% more damage and a little more energy for each. A parry counts for three blows. A hit empties it. Numbers are in `FLOW`, `src/data/survival.ts`. It is not saved.
+- **Weather that turns.** Outdoor areas change every four minutes of play: the woods go from clear to rain to storm, the snow from fall to blizzard, the ash from embers to ashfall. Rain now breaks on the ground. Caves, keepers' halls and the Trial keep their own weather. See `TURNS` in `Atmosphere.ts`.
+- **Footsteps** for stone, wood, snow, ice, mud, ash and shallow water, and **a voice** for each of the five kinds of keeper.
+- Tests: `tools/signatures.mjs` plays every signature in every phase twice, standing still and answering it. `tools/feel.mjs` checks flow, weather, footsteps and every sound. `tools/answers.mjs` holds the answers, and the boss bot now uses them.
+- `docs/PLAYTEST_CHECKLIST.md` is for a person with a phone, for everything scripts cannot judge.
 
 ## New in 1.5.2
 - Red arrows turn you round when you walk away from the next goal, seven blocks or more, and go when you turn back. They follow the real road through a room (`src/systems/hints/Steps.ts`), not a straight line. Settings has a switch for them. They rest during boss fights, closed rings and the Trial.

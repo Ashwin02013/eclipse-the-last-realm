@@ -1,6 +1,7 @@
 // A scripted player fights each keeper with Trial equipment. Usage: node tools/bosses.mjs [from] [to] [tries] [mode] [immortal]
 import { open } from './harness.mjs';
-const [from = 0, to = 24, tries = 1, mode = 'normal', god = ''] = process.argv.slice(2), h = await open(), { page, sim, errors } = h, GL = (e) => !/GPU stall/.test(e);
+import { ANSWER, HELP } from './answers.mjs';
+const [from = 0, to = 24, tries = 1, mode = 'normal', god = ''] = process.argv.slice(2), h = await open(), { page, sim, errors } = h, CASES = Object.entries(ANSWER).map(([id, f]) => `case '${id}': { ${f} } break;`).join(' '), GL = (e) => !/GPU stall/.test(e);
 for (let i = +from; i <= +to; i++) { const out = [], moves = {}; let name = '';
   for (let n = 0; n < +tries; n++) {
     const e0 = errors.filter(GL).length;
@@ -12,6 +13,7 @@ for (let i = +from; i <= +to; i++) { const out = [], moves = {}; let name = '';
         const s = g.boss; if (!g.player.alive) return 'stop'; if (!s) { v.x = 1; return; } if (!s.alive) { v.x = 0; v.held.clear(); g.__dead = (g.__dead ?? 0) + 1; return g.__dead > 60 ? 'stop' : undefined; }
         v.held.clear(); if (g.player.frozen) return; g.__t += 1/120; const d = E.run.data; const hp = d.hp; if (g.__last && hp < g.__last - 1) { g.__hits++; const q = "HIT " + s.st + (s.mv ? ":" + s.mv : "") + "@" + s.stT.toFixed(1); g.__m[q] = (g.__m[q] ?? 0) + 1; } if (${!!god}) d.hp = E.run.maxHp; g.__last = d.hp; d.energy = Math.max(d.energy, 20);
         const k = Math.floor(g.time2 * 120), dx = s.body.x - b.x, ad = Math.abs(dx), dir = Math.sign(dx) || 1, st = s.st, key = s.mv ? st + ':' + s.mv : st; if (g.__k !== key) { g.__k = key; if (st === 'do' || !s.mv) g.__m[s.mv || st] = (g.__m[s.mv || st] ?? 0) + 1; g.__r = false; }
+        if (s.mv === 'sig' && (st === 'warn' || st === 'do')) { const q = s.sig?.see(), l = s.arena.l, r = s.arena.r, F = s.floor, mid = (l + r) / 2, p = g.player; v.x = 0; if (!q) return; ${HELP} switch (s.env.id) { ${CASES} } return; } g.__way = undefined;
         const W = { cut: .46, lunge: .6 }, titan = !!s.mv || !!s.fig, near = ad < 300, up = { bashUp: 1, sweepUp: 1, cutUp: 1, raise: 0 }[st]; let parry = false;
         if (titan && st === 'warn' && W[s.mv] && near && s.stT > W[s.mv] / s.speed - 0.1) parry = true; if (titan && st === 'do' && W[s.mv] && near && s.stT < 0.16) parry = true; if (up && near && s.stT > (st === 'cutUp' ? 0.4 / s.speed - 0.07 : 0.3)) parry = true;
         if (st === 'cut' && s.stT < 0.16 && near) parry = true; const bell = g.bossState === 'fight' && s.b?.weak === 'bells' && g.foes.find((f) => f.cool !== undefined && f.cool <= 0 && Math.abs(f.body.x - s.body.x) < 380); if (bell) { const q = bell.body.x - b.x; v.x = Math.abs(q) > 50 ? Math.sign(q) : 0; if (Math.abs(q) < 90 && k % 40 === 0) g.input2.press('jump'); if (Math.abs(q) < 90) v.held.add('jump'); if (Math.abs(q) < 90 && k % 12 === 6) g.input2.press('attack'); return; }

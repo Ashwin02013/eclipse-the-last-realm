@@ -75,13 +75,14 @@ export class PlayerMotor {
     }
     if (b.vy >= 0) this.jumping = false;
     if (!this.wall) {
-      const g = b.vy < 0 ? (this.jumping && !inp.jumpHeld ? GRAV_CUT : GRAV_UP) : GRAV_DOWN;
+      const g = b.vy < 0 ? (this.jumping && !inp.jumpHeld && !this.usedDouble ? GRAV_CUT : GRAV_UP) : GRAV_DOWN;
       b.vy = Math.min(b.vy + g * this.gravityScale * this.env.grav * (inp.dropHeld && !b.grounded ? 1.7 : 1) * dt, MAX_FALL);
       this.gliding = !!ab.glide && inp.jumpHeld && !this.jumping && b.vy > 90 && inp.y < 0.4 && !b.grounded; if (this.gliding) b.vy = Math.max(90, b.vy - 5200 * dt);
     } else this.gliding = false;
     this.integrate(grid, dt);
   }
 
+  // The second leap always goes its full height: on glass people tap, and a tap must be enough.
   private takeOff(e: MotorEvent) { this.jumping = true; this.buffer = 0; this.coyote = 0; this.body.grounded = false; this.events.push(e); }
 
   /** Returns true while the dodge is still running. */

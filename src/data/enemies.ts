@@ -18,7 +18,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
   mourner: { name: 'Mourner', hp: 84, damage: 14, poise: 34, xp: 42, glints: 20, sight: 480, speed: 40, chase: 80, w: 40, h: 90 },
 };
 export const GUARDIAN = { id: 'fallen_guardian', name: 'The Fallen Guardian', title: 'Keeper of the Unrung Bell', hp: 2700, xp: 520, glints: 320 };
-export const DEVOURER = { id: 'cave_devourer', name: 'The Cave Devourer', title: 'What the Dark Fed', hp: 3000, xp: 760, glints: 420 };
+export const DEVOURER = { id: 'cave_devourer', name: 'The Cave Devourer', title: 'What the Dark Fed', hp: 2650, xp: 760, glints: 420 };
 export const SENTINEL = { id: 'ruin_sentinel', name: 'The Ruin Sentinel', title: 'Keeper of the Last Instruction', hp: 3400, xp: 980, glints: 520 };
 export const WARDEN = { id: 'shadow_warden', name: 'The Shadow Warden', title: 'Keeper of the Gate', hp: 3700, xp: 1300, glints: 700 };
 export const STAG = { id: 'hollow_stag', name: 'The Hollow Stag', title: 'Keeper of the Rootseal', hp: 1450, xp: 260, glints: 180 };

@@ -26,6 +26,8 @@ export const SURVIVAL = {
   /** Foes that count as strong. Named champions are elite, and keepers are bosses. */
   strong: ['brute', 'knight', 'voidmage'],
 };
+/** Fighting well without being hit. Blows to fill it, seconds it keeps, where each step begins, and what a step adds to damage. */
+export const FLOW = { full: 16, keep: 4.5, steps: [5, 10, 16], power: 0.05 };
 export const REMEDY: Record<Remedy, { name: string; text: string; icon: string }> = {
   medicine: { name: 'Medicine', text: 'Salve and clean linen. Closes a wound for 20 in every 100 health, and does nothing for someone already whole.', icon: '<path d="M9 3h6v3H9zM8 6h8l1 4v10a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V10zM12 11.500v6M9 14.500h6"/>' },
   adrenaline: { name: 'Adrenaline', text: 'A needle of bottled dawn. Below three quarters health it makes you whole. Above that it also lends you half as much again, for a while.', icon: '<path d="M18 3l3 3M19.500 4.500 16 8M12.500 5.500l6 6M14 7l-8.500 8.500 3 3L17 10M7 17l-4 4M10 11l2 2M8 13l2 2"/>' },

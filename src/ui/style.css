@@ -95,3 +95,6 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 /* What to do next */
 .goal { position:absolute; left:34px; top:124px; max-width:430px; font-size:19px; text-shadow:0 1px 6px #000, 0 0 3px #000; opacity:0; padding-left:12px; border-left:2px solid #8fe0a0; } .goal b,.nx b { color:#8fe0a0; font-weight:500; margin-right:9px; } .goal.on { animation:goal 9s ease both; } @keyframes goal { 0% { opacity:0; transform:translateX(-10px); } 6%,88% { opacity:1; transform:none; } 100% { opacity:0; } }
 .map .nx { position:absolute; left:0; bottom:34px; max-width:100%; font-size:19px; background:rgba(6,10,18,.72); padding:3px 10px 3px 0; } .panel .nx { font-size:19px; margin:2px 0 8px; } .istouch .goal { font-size:23px; } .istouch .map .nx,.istouch .panel .nx { font-size:22px; }
+
+/* Combat flow */
+.flow { display:flex; gap:4px; align-items:center; opacity:0; transition:opacity .3s; } .flow.on { opacity:1; } .flow i { width:26px; height:7px; transform:skewX(-24deg); background:linear-gradient(90deg,#9fe8ff var(--f,0%),rgba(159,232,255,.16) var(--f,0%)); } .flow.full i { background:#e4fbff; box-shadow:0 0 9px #8fe4ff; }
