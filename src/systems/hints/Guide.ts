@@ -11,7 +11,7 @@ import { envOf, needs } from '../world/Areas';
 import { ROOMS, type RoomDef, type RoomObject } from '../world/Rooms';
 
 /** What the guide needs to see of the room it is watching. */
-export interface GuideWorld { room: RoomDef; player: Player; foes: Foe[]; fighting: boolean; bossId: string | null; shut(gate: string): boolean; pressX: number }
+export interface GuideWorld { room: RoomDef; player: Player; foes: Foe[]; fighting: boolean; bossId: string | null; shut(gate: string): boolean; barred(o: RoomObject): boolean; pressX: number }
 /** Something worth pointing the camera at once the words are read. */
 export interface Look { x: number; y: number }
 export interface Advice { lines: string[]; look: Look | null }
@@ -27,7 +27,7 @@ const WEAK = {
   back: 'It blocks everything from the front while it is resting. Dodge through it and strike its back, or hit it in the middle of its own attack.', poise: 'Heavy blows wear it down. Hold the attack button for charged strikes, or use the greatsword, until it staggers.',
 };
 const FIRST: Record<string, string> = {
-  stag: 'Watch its shoulders. When it lowers its head it is about to charge: jump over it, then strike while it turns.', guardian: 'Its shield stops everything from the front. Lead it under one of the two bells and strike the bell to stun it, or break the shield with charged blows.',
+  stag: 'Do not stand under it: the hide is thick there, and it kicks out and leaps over you. Strike from the side. When it lands or hits a tree, strike two or three times and step back. Watch its shoulders. When it lowers its head it is about to charge: jump over it, then strike while it turns.', guardian: 'Its shield stops everything from the front. Lead it under one of the two bells and strike the bell to stun it, or break the shield with charged blows.',
   devourer: 'Watch the floor. A lit ring shows where it will come up or bite: step out of it, then strike while its head is down. When it opens its mouth and breathes in, throw Flame into it. It swallows the fire and lies stunned.', sentinel: 'Break its stone hands first. While they are gone its core is open.', warden: 'It fights the way you do. Do not swing without pause. Block or dodge its combination, then answer with two or three cuts.',
 };
 
@@ -45,13 +45,13 @@ export class Guide {
   constructor(private w: GuideWorld) { const b = w.bossId; if (b && (Guide.losses[b] ?? 0) >= 2) this.offer(`boss_${b}`, () => this.boss(b)); }
   get active() { return !!this.tip; }
   /** Called when a blow or a step achieved nothing. */
-  futile(f: Futile) { const n: Record<Futile, number> = { thorns: 0.95, blight: 1.4, floor: 1.1, brazier: 1.1, shade: 0.75, shield: 0.5 }; this.add(f, n[f], () => this.about(f)); }
+  futile(f: Futile) { const n: Record<Futile, number> = { thorns: 0.95, blight: 1.4, floor: 1.1, brazier: 1.1, shade: 0.75, shield: 0.5, surge: 0.9 }; this.add(f, n[f], () => this.about(f)); }
 
   step(dt: number) {
     this.t += dt; const { player, room } = this.w, m = player.motor, b = m.body, push = this.w.pressX, jumped = b.vy < -500 && this.vy > -300, struck = player.act !== this.act && player.act?.k === 'strike'; this.vy = b.vy; this.act = player.act;
     for (const [id, s] of this.score) this.score.set(id, Math.max(0, s - dt * 0.12)); let blocked = false;
     for (const o of room.objects) {
-      if (!this.closed(o)) continue; const dx = o.x + o.w / 2 - b.x, air = b.grounded ? 0 : 130, near = Math.abs(dx) < o.w / 2 + 44 + air && b.y > o.y - 30 - air && b.y < o.y + o.h + 60; if (!near) continue; blocked = true; const id = String(o.props.id ?? o.type), toward = Math.abs(push) > 0.3 && Math.sign(push) === Math.sign(dx);
+      if (!this.closed(o)) continue; const dx = o.x + o.w / 2 - b.x, air = b.grounded ? 0 : 130, near = Math.abs(dx) < o.w / 2 + 44 + air && b.y > o.y - 30 - air && b.y < o.y + o.h + 60; if (!near) continue; blocked = true; const id = String(o.props.id ?? (o.type === 'grille' || o.type === 'curtain' ? `${o.type}${o.x}` : o.type)), toward = Math.abs(push) > 0.3 && Math.sign(push) === Math.sign(dx);
       this.add(id, (toward ? dt : 0) + (jumped ? 0.7 : 0) + (struck ? 0.6 : 0), () => this.barrier(o));
     }
     // Jumping at the same bare wall over and over.
@@ -67,7 +67,7 @@ export class Guide {
 
   private add(id: string, n: number, make: () => Advice) { if (n <= 0) return; const s = (this.score.get(id) ?? 0) + n; this.score.set(id, s); if (s >= 2.5) this.offer(id, make); }
   private offer(id: string, make: () => Advice) { if (this.tip?.id === id || (this.quiet.get(id) ?? 0) > this.t) return; this.tip = { id, make }; }
-  private closed(o: RoomObject) { const id = String(o.props.id ?? ''); return o.type === 'gate' ? this.w.shut(id) : o.type === 'wall' ? !has(id) : o.type === 'bars'; }
+  private closed(o: RoomObject) { const id = String(o.props.id ?? ''); return o.type === 'gate' ? this.w.shut(id) : o.type === 'wall' ? !has(id) : o.type === 'grille' || o.type === 'curtain' ? this.w.barred(o) : o.type === 'bars'; }
   private wallAhead(dir: number) { const b = this.w.player.motor.body, r = this.w.room; for (let i = 1; i <= 2; i++) { const x = Math.floor(b.x / TILE) + dir * i, y = Math.floor((b.y - 20) / TILE); if (x < 0 || x >= r.w || (y >= 0 && y < r.h && r.cells[y * r.w + x] === Cell.Solid)) return true; } return false; }
 
   // Directions
@@ -84,6 +84,8 @@ export class Guide {
   private barrier(o: RoomObject): Advice {
     const id = String(o.props.id ?? '');
     if (o.type === 'wall') return { lines: ['This wall is cracked. It can be broken.', `Stand next to it and strike with ${k('attack')} three times. A charged blow counts double. Arrows do nothing to it.`], look: null };
+    if (o.type === 'grille') { const f = this.nearest('flip'), red = !Number(o.props.col); return { lines: [`This ${red ? 'red' : 'blue'} grille cannot be broken. A lever moves it.`, `Striking a lever opens every red grille and shuts every blue one, or the other way round. The lamp on the lever shows which colour is open.`, ...(f ? [`The nearest lever is ${this.toward(f)}. If it is behind a grille too, look for another road up or down.`] : [])], look: f }; }
+    if (o.type === 'curtain') { const g = this.nearest('gong'); return { lines: ['Nothing walks through this fire. A roll will not do it either.', `Strike the gong ${g ? this.toward(g) : 'nearby'} with ${k('attack')}. Every fire in this place goes out for a few breaths.`, `Then run. ${k('dodge')} is faster than running. The gong shows how long is left.`], look: g }; }
     if (o.type === 'bars') return can('step') ? { lines: ['You are thinner than these bars now.', `Stand facing them, hold ${k('up')} and press ${k('dodge')} to step through as a shadow.`], look: null } : { lines: ['These bars cannot be broken or jumped.', `You will learn to pass them later, from the keeper of ${ROOMS.sanctum.title}. There is nothing wrong with leaving this for now.`], look: null };
     if (id.startsWith('gate_arena_') && id.includes('_ring')) return { lines: ['The ground is shut while anything in here still stands.', `Fight with your back to a wall. ${k('dodge')} takes you through a blow. A foe that glows gold is helpless: strike it with ${k('attack')} for a finishing blow.`, `${k('heal')} closes wounds when nothing is near.`], look: null };
     if (o.props.key) { const q = find(String(o.props.key))!, [s, look] = this.where(...q); return has(String(o.props.key)) ? { lines: ['You have the key.', `Stand at the door and ${ui.useIt}.`], look: null } : { lines: ['This door is locked. It wants a key, and nothing else will move it.', `The key is ${s}.`], look }; }
@@ -100,6 +102,7 @@ export class Guide {
     const hz = envOf(this.w.room.id)?.hazard, o = (t: string) => this.w.room.objects.find((q) => q.type === t);
     if (f === 'thorns') { const what = { lava: 'the molten rock', ice: 'the ice spikes', bog: 'the poisoned bog', void: 'the void below' }[hz ?? ''] ?? 'the purple thorns', extra = this.w.room.objects.some((q) => q.type === 'veil') ? ['Some bridges here vanish and return. Wait for one to appear, then cross at once.'] : this.w.room.objects.some((q) => q.type === 'crumble') ? ['The cracked ledges here fall a moment after you land. Keep moving.'] : []; return { lines: [`You cannot walk through ${what}. You have to go over.`, `Run, press ${k('jump')} just before the edge, and press ${k('jump')} again at the top of the leap. If you still fall short, press ${k('dodge')} in the air.`, ...extra], look: null }; }
     if (f === 'blight') return can('ward') ? { lines: ['The air here is poisoned, but you can keep it off.', `Stand still, hold ${k('up')} and press ${k('ability')} to raise the Ember Ward. Then walk through before it fades.`], look: null } : { lines: ['The air down there is poisoned. You cannot survive it yet.', `The keeper of ${ROOMS.maw.title} holds a ward against it. Leave this for later.`], look: null };
+    if (f === 'surge') return { lines: ['The melt here rises and sinks, over and over.', 'Wait on a stone above the dashed line. It shows how high the melt will come.', 'Move just after it has sunk. The ground shakes shortly before it rises again.'], look: null };
     if (f === 'floor') return can('slam') ? { lines: ['This ground is cracked.', `Jump, then hold ${k('down')} and press ${k('ability')} in the air. You will come down hard enough to break it.`], look: null } : { lines: ['The ground here sounds hollow, but swords will not break it.', `The guardian of ${ROOMS.chapel.title} will teach you how to fall hard enough. Come back after that.`], look: null };
     if (f === 'brazier') return can('flame') ? { lines: ['A sword cannot light this.', `Face it and press ${k('ability')} to throw Flame at it.`], look: null } : this.ember();
     if (f === 'shade') { const l = o('lantern') ?? o('lamp'); return { lines: ['Shades cannot be cut in the dark.', `Light a lamp with ${k('ability')} and fight beside it, or hit the shade itself with ${k('ability')}. While it is lit, your blade will bite.`], look: l ? mid(l) : null }; }
@@ -110,6 +113,7 @@ export class Guide {
     const b = this.w.player.motor.body, r = this.w.room, at = (x: number, y: number) => (x < 0 || y < 0 || x >= r.w || y >= r.h ? Cell.Solid : (r.cells[y * r.w + x] as Cell)), X = Math.floor(b.x / TILE), Y = Math.floor((b.y - 3) / TILE) + 1; let best: Look | null = null, far = 99;
     for (let dx = -7; dx <= 7; dx++) for (let up = 3; up <= 6; up++) { const c = at(X + dx, Y - up); if ((c !== Cell.OneWay && c !== Cell.Solid) || at(X + dx, Y - up - 1) !== Cell.Empty || at(X + dx, Y - up - 2) !== Cell.Empty) continue; const d = Math.abs(dx) + up; if (d < far) { far = d; best = { x: (X + dx + 0.5) * TILE, y: (Y - up) * TILE }; } } return best;
   }
+  private nearest(type: string): Look | null { const b = this.w.player.motor.body, o = this.w.room.objects.filter((q) => q.type === type).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0]; return o ? mid(o) : null; }
   private leap(l: Look): Advice { return { lines: ['You can get up there. It takes two leaps.', `Press ${k('jump')}, and when you are at the top of the jump, press it again.`, `The nearest ledge is ${Math.abs(l.x - this.w.player.motor.body.x) < 1.6 * TILE ? 'right above you' : l.x < this.w.player.motor.body.x ? 'up to the left' : 'up to the right'}. Go from ledge to ledge.`], look: l }; }
   private wall(): Advice {
     const up = can('double') ? this.ledge() : null; if (up && !can('wall')) return this.leap(up);

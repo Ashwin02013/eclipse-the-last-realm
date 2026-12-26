@@ -1,6 +1,6 @@
 {
   "name": "eclipse-the-last-realm",
-  "version": "1.6.2",
+  "version": "1.7.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
     "measure": "esbuild tools/measure.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/measure.mjs --log-level=warning && node node_modules/.cache/measure.mjs",
     "trail": "esbuild tools/check-trail.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/trail.mjs --log-level=warning && node node_modules/.cache/trail.mjs",
     "taps": "esbuild tools/check-reach.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/taps.mjs --log-level=warning && TAP=1 node node_modules/.cache/taps.mjs",
+    "kingdom": "esbuild tools/check-kingdom.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/kingdom.mjs --log-level=warning && node node_modules/.cache/kingdom.mjs",
     "reach": "esbuild tools/check-reach.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/reach.mjs --log-level=warning && node node_modules/.cache/reach.mjs"
   },
   "dependencies": {

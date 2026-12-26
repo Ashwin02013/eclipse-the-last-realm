@@ -264,7 +264,7 @@ export class Player {
     }
     if (this.ward > 0) { this.ward = 0; this.invuln = 0.6; audio.play('block', 1, 1.4); fx.ring(b.x, b.y - 42, 130, 0xffb860); fx.burst('ember', b.x, b.y - 42, 26, 0xffb050); b.vx = dir * o.knock * 0.4; return 'blocked'; }
     if (o.effect) this.afflict(o.effect);
-    if (this.act?.k === 'strike' && this.wd.id === 'greatsword' && o.dmg < run.maxHp * 0.3) { const n = Math.round(incoming(o.dmg) * 0.65); if (health.effective > n) { audio.play('block', 0.7, 0.8); audio.play('hurt', 0.4); fx.burst('spark', b.x, b.y - 46, 10, 0xc8d8c0, -dir); this.flashT = 0.08; this.invuln = 0.5; this.lose(n); return 'hit'; } }
+    if (this.act?.k === 'strike' && this.wd.id === 'greatsword' && !o.breaks && o.dmg < run.maxHp * 0.3) { const n = Math.round(incoming(o.dmg) * 0.65); if (health.effective > n) { audio.play('block', 0.7, 0.8); audio.play('hurt', 0.4); fx.burst('spark', b.x, b.y - 46, 10, 0xc8d8c0, -dir); this.flashT = 0.08; this.invuln = 0.5; this.lose(n); return 'hit'; } }
     this.hurt(incoming(o.dmg)); b.vx = dir * o.knock; b.vy = -270; b.grounded = false; m.facing = -dir as 1 | -1; return 'hit';
   }
   /** Starts a treatment. Nothing leaves the bag until it takes hold, so a treatment that is broken off costs nothing. */
@@ -317,6 +317,8 @@ export class Player {
     this.frozen = true; const cam = scene.cameras.main; cam.fadeOut(170, 6, 4, 12);
     after(0.23, () => { b.ride = null; b.x = this.safe.x; b.y = this.safe.y; b.vx = b.vy = 0; this.act = null; this.frozen = false; this.invuln = 1.2; cam.fadeIn(260, 6, 4, 12); });
   }
+  /** Touched by melt that moves. It throws you up rather than swallowing you. */
+  surged(n: number) { const b = this.body; if (!this.alive || this.thornT > 0 || this.frozen || run.data.abilities.cinder) return; this.thornT = 0.9; this.afflict('burn'); this.w.futile('surge'); this.hurt(incoming(n)); b.ride = null; b.vy = -1000; b.grounded = false; this.motor.usedDouble = false; }
   rest() { this.act = { k: 'rest', t: 0 }; this.body.vx = 0; }
   place(x: number, y: number, dir: 1 | -1) { const b = this.body; b.ride = null; b.x = x; b.y = y; b.vx = b.vy = 0; this.motor.facing = dir; this.safe = { x, y }; this.scarf.reset(x, y - 60); }
 

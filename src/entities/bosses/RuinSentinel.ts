@@ -47,7 +47,7 @@ export class RuinSentinel extends Keeper<S> {
   protected act(dt: number) {
     const T = this.stT, sp = this.speed, F = this.floor, { fx, shots } = this.w, low = this.low();
     this.hands.forEach((h, i) => { if (h.dead > 0) { h.dead -= dt; if (h.dead <= 0) { h.hp = HAND_HP; h.x = this.x + (i ? 1 : -1) * 150; h.y = this.y; audio.play('gate', 0.5, 1.4); fx.ring(h.x, h.y, 90, 0xa0f0e8); } } });
-    if (!low) { this.x = damp(this.x, this.cx((this.p.x + (this.arena.l + this.arena.r) / 2) / 2), 0.9, dt); this.y = damp(this.y, F - 262 + Math.sin(this.t * 1.4) * 14, 2.4, dt); } else { this.y = Math.min(F - 66, this.y + (T < 0.5 ? 700 * T : 900) * dt); if (this.y >= F - 67 && !this.fired) { this.fired = 1; audio.play('slam'); fx.shake(16); fx.burst('dust', this.x, F, 20, 0xc8d8d0); } }
+    if (!low) { this.x = damp(this.x, this.cx((this.p.x + (this.arena.l + this.arena.r) / 2) / 2 + Math.sin(this.t * 0.6) * 110), 1, dt); this.y = damp(this.y, F - 263 + Math.sin(this.t * 1.5) * 20, 2.4, dt); } else { this.y = Math.min(F - 66, this.y + (T < 0.5 ? 700 * T : 900) * dt); if (this.y >= F - 67 && !this.fired) { this.fired = 1; audio.play('slam'); fx.shake(16); fx.burst('dust', this.x, F, 20, 0xc8d8d0); } }
     if (['hover', 'settle', 'beamUp', 'beam', 'runes', 'rain', 'shift'].includes(this.st)) this.hands.forEach((h, i) => { h.tx = this.x + (i ? 1 : -1) * (170 + Math.sin(this.t * 1.7 + i) * 14); h.ty = Math.min(F - 80, this.y + 100 + Math.cos(this.t * 1.9 + i * 2) * 16); h.rate = 3.4; h.fist = 0; h.rot = 0; });
     switch (this.st) {
       case 'settle': if (T > this.wait) this.go('hover'); break;

@@ -56,3 +56,16 @@ Look hardest at the Molten Serpent, Vharen, the Glacier Heart and the Turned Sun
 - [ ] The best moment: __
 - [ ] One thing I would change: __
 
+
+## 9. The Burning Kingdom (new in 1.7.0)
+- [ ] Ashen Valley: I saw where stones would land in time to move, even in rain.
+- [ ] Lava Caverns: I understood the dashed line without the hint.
+- [ ] Dragon's Nest: rising air was easy to see, and easy to steer out of at the top.
+- [ ] Obsidian Fortress: I worked out the levers. Minutes needed: __
+- [ ] Fire Throne: one gong gave enough time with the touch controls. If not, which fire: __
+
+## 10. Keepers that move (new in 1.7.1)
+- Stand under the Hollow Stag and only attack. It should light the ground, kick you out and leap away. Hits from underneath should show grey, smaller numbers.
+- Dodge the kick. It should stay open for longer after it lands.
+- Fight it from the side. It should feel fair with the plain sword.
+- Crowd any later keeper for a few seconds. It should throw you off and cross the arena.

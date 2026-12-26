@@ -10,10 +10,28 @@ import { writeFileSync } from 'node:fs';
 import { Room, E, S } from './room.mjs';
 import { floorAt, lay, rand, roof, width, wing } from './wings.mjs';
 import { WINGS } from './wing-data.mjs';
+import { HAND } from './chapter2.mjs';
 
 
 const made = [];
+/** An area whose rooms are drawn by hand. The wings, the arena and every name stay as they were. */
+function drawn(ch, e, name, o, prev, next) {
+  const H = HAND[e], dir = `chapter${ch}`, P = (title, x = 0, y = 0) => ({ title, region: name, theme: e, music: `env_${e}`, mapX: x, mapY: y, dir }), Q = WINGS[e], glint = 40 + ch * 20, inside = o.cave || o.indoor;
+  const leads = (r, to) => { for (const x of r.objs) if (x.type === 'exit') Object.assign(x.props, to[x.props.id]); }, at = (r, x, y) => { Object.assign(r.props, { mapX: x, mapY: y }); return r; };
+  const A = H.a(P(o.titles[0])), B = H.b(P(o.titles[1])), C = H.c(P(o.titles[2])), we = wing(`${e}_e`, { ...Q.e, glint }, P(Q.e.title), [`${e}_a`, 'east'], [`${e}_b`, 'west']), wf = wing(`${e}_f`, { ...Q.f, glint }, P(Q.f.title), [`${e}_b`, 'east'], [`${e}_d`, 'west']);
+  leads(A.room, { west: { to: prev, at: 'east' }, east: { to: `${e}_e`, at: 'west' } }); leads(B.room, { west: { to: `${e}_e`, at: 'east' }, east: { to: `${e}_f`, at: 'west' }, high: { to: `${e}_c`, at: 'west' }, low: { to: `${e}_c`, at: 'top', sx: B.low?.sx, sy: B.low?.sy } }); leads(C.room, { west: { to: `${e}_b`, at: 'high' }, top: { to: `${e}_b`, at: 'low' } });
+  const xe = A.room.w, ye = A.east - we.west, xb = xe + we.W, yb = ye + we.east - B.west, xf = xb + B.room.w, yf = yb + B.east - wf.west; at(A.room, 0, 0); at(we.room, xe, ye); at(B.room, xb, yb); at(wf.room, xf, yf); at(C.room, B.low ? xb + B.low.x - 9 : xf, B.low ? yb + B.room.h : yb + B.high - C.west);
+  const D = new Room(`${e}_d`, 38, 22, inside ? S : E, P(o.titles[3], xf + wf.W, yf + wf.east - 18)); arena(D, e, o, next);
+  for (const r of [A.room, we.room, B.room, C.room, wf.room, D]) { r.write(); made.push([dir, r.id]); }
+}
+function arena(D, e, o, next) {
+  if (o.cave || o.indoor) D.carve(3, 1, 32, 17).carve(0, 13, 3, 5).carve(35, 13, 3, 5); else D.solid(0, 18, 38, 4).solid(0, 0, 3, 13).solid(35, 0, 3, 13);
+  if (o.arena?.includes('ledges')) D.plat(8, 14, 5).plat(25, 14, 5); if (o.arena?.includes('high')) D.plat(16, 11, 6); if (o.arena?.includes('bells')) D.put('bell', 10, 14).put('bell', 27, 14); if (o.arena?.includes('vents')) D.put('vent', 9, 18).put('vent', 28, 18); if (o.arena?.includes('caps')) D.put('cap', 7, 18).put('cap', 30, 18);
+  D.zone('gate', 2, 13, 1, 5, { id: `gate_arena_${e}_w`, open: true }).zone('gate', 35, 13, 1, 5, { id: `gate_arena_${e}_e` }).put('keeper', 25, 18, { boss: e }).zone('exit', 0, 13, 1, 5, { id: 'west', to: `${e}_f`, at: 'east' });
+  if (next) D.zone('exit', 37, 13, 1, 5, { id: 'east', to: `${next}_a`, at: 'west' });
+}
 function build(ch, e, name, o, prev, next) {
+  if (HAND[e]) return drawn(ch, e, name, o, prev, next);
   const theme = e, music = `env_${e}`, dir = `chapter${ch}`, P = (title, x, y, th = theme) => ({ title, region: name, theme: th, music, mapX: x, mapY: y, dir }), cave = !!o.cave, seed = [...e].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 99991;
   // a: the way in
   const ga = 22, wa = width(o.a), A = new Room(`${e}_a`, wa, 32, cave ? S : E, P(o.titles[0], 0, 0));
@@ -41,10 +59,7 @@ function build(ch, e, name, o, prev, next) {
   // f: the last stretch, held by a champion
   const wf = wing(`${e}_f`, { ...Q.f, glint }, P(Q.f.title, 0, 0), [`${e}_b`, 'east'], [`${e}_d`, 'west']), xf = xb + wb, yf = by + gb - wf.west; Object.assign(wf.room.props, { mapX: xf, mapY: yf });
   // d: the arena
-  const D = new Room(`${e}_d`, 38, 22, cave || o.indoor ? S : E, P(o.titles[3], xf + wf.W, yf + wf.east - 18)); if (cave || o.indoor) D.carve(3, 1, 32, 17).carve(0, 13, 3, 5).carve(35, 13, 3, 5); else D.solid(0, 18, 38, 4).solid(0, 0, 3, 13).solid(35, 0, 3, 13);
-  if (o.arena?.includes('ledges')) D.plat(8, 14, 5).plat(25, 14, 5); if (o.arena?.includes('high')) D.plat(16, 11, 6); if (o.arena?.includes('bells')) D.put('bell', 10, 14).put('bell', 27, 14); if (o.arena?.includes('vents')) D.put('vent', 9, 18).put('vent', 28, 18); if (o.arena?.includes('caps')) D.put('cap', 7, 18).put('cap', 30, 18);
-  D.zone('gate', 2, 13, 1, 5, { id: `gate_arena_${e}_w`, open: true }).zone('gate', 35, 13, 1, 5, { id: `gate_arena_${e}_e` }).put('keeper', 25, 18, { boss: e }).zone('exit', 0, 13, 1, 5, { id: 'west', to: `${e}_f`, at: 'east' });
-  if (next) D.zone('exit', 37, 13, 1, 5, { id: 'east', to: `${next}_a`, at: 'west' });
+  const D = new Room(`${e}_d`, 38, 22, cave || o.indoor ? S : E, P(o.titles[3], xf + wf.W, yf + wf.east - 18)); arena(D, e, o, next);
   for (const r of [A, we.room, B, C, wf.room, D]) { r.write(); made.push([dir, r.id]); }
 }
 

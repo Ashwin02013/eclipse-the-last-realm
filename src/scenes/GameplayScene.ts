@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { DEPTH, STEP, TILE, VIEW_H, VIEW_W } from '../core/GameConfig';
 import { bus } from '../core/EventBus';
 import { Trail } from '../systems/hints/Trail';
+import { Curtain, Draft, Engine, Flip, Gong, Grille, Rockfall, Surge, Works } from '../entities/props/Kingdom';
 import { footing } from '../systems/world/Ground';
 import { closeUp } from '../ui/CloseUp';
 import { objective } from '../ui/MapView';
@@ -109,12 +110,14 @@ export class GameplayScene extends Phaser.Scene {
     const env = this.envOf(r.id), later = run.data.cycle > 0 && !env; run.heat = later ? 1.8 : 1;
     this.shots = new Shots(this.asWorld); this.glints = new Glints(this.asWorld);
 
-    let at = { x: a.x ?? 0, y: a.y ?? 0, dir: a.dir ?? (1 as 1 | -1) }; const st = r.objects.find((o) => o.type === 'start'); if (a.exit) at = exitSpawn(r, a.exit); else if (!a.x || !a.y) at = st ? { x: st.x, y: st.y, dir: 1 } : exitSpawn(r, 'west');
+    let at = { x: a.x ?? 0, y: a.y ?? 0, dir: a.dir ?? (1 as 1 | -1) }; const st = r.objects.find((o) => o.type === 'start'); if (a.exit) at = exitSpawn(r, a.exit); else if (!a.x || !a.y) at = st ? { x: st.x, y: st.y, dir: 1 } : exitSpawn(r, String((r.objects.find((o) => o.type === 'exit' && o.props.id === 'west') ?? r.objects.find((o) => o.type === 'exit'))?.props.id));
+    // A save made before this room was redrawn may stand where there is rock now, or over nothing at all.
+    if (!a.exit && a.x && a.y && !this.footed(at.x, at.y)) { const s = r.objects.find((o) => o.type === 'shrine'), e = r.objects.find((o) => o.type === 'exit'); at = s ? { x: s.x, y: s.y, dir: 1 } : e ? exitSpawn(r, String(e.props.id)) : at; }
     this.player = new Player(this, this.light, at.x, at.y); this.player.bind(this.asWorld); this.player.place(at.x, at.y, at.dir); this.player.lava = env?.hazard === 'lava'; this.player.footing = footing(r.theme); run.flow = 0; Object.assign(this.player.motor.env, { ice: env?.phys?.ice ?? 0, wind: env?.phys?.wind ?? 0, grav: env?.phys?.grav ?? 1 }); this.placeObjects(r); this.pairPortals();
     if (later) for (const f of this.foes) if (f === this.boss) { const b = f as unknown as { hp: number; maxHp: number }; b.hp = b.maxHp = b.maxHp * 2.6; }
     this.ter.tufts.forEach((t) => { const im = this.add.image(t.x, t.y, `tuft${t.k}`).setOrigin(0.5, 1).setScale(0.5).setTint(Phaser.Display.Color.HexStringToColor(t.k === 2 ? '#e8e0c0' : th.plant).color).setDepth(t.k === 1 ? DEPTH.front : DEPTH.prop); this.tufts.push({ im, x: t.x, bend: 0 }); }); this.ter.glows.forEach((g, i) => { if (i % 2 === 0) this.light.add({ x: g.x, y: g.y, r: 130, color: Phaser.Display.Color.HexStringToColor(th.plant).color, a: 0.5 }); });
 
-    this.guide = new Guide({ room: r, get player() { return self.player; }, get foes() { return self.foes; }, get fighting() { return self.bossState === 'fight' || self.sealed; }, bossId: this.stage ? (Object.entries(STAGES).find(([, v]) => v === this.stage)?.[0] ?? null) : null, shut: (id) => this.gates.get(id)?.shut ?? false, get pressX() { return self.input2.x; } }); ui.hint(false); this.trail = new Trail(this, r, this.grid); this.goal = ''; this.goalT = 2.2; ui.next = () => (run.data.trial ? null : this.guide.next());
+    this.guide = new Guide({ room: r, get player() { return self.player; }, get foes() { return self.foes; }, get fighting() { return self.bossState === 'fight' || self.sealed; }, bossId: this.stage ? (Object.entries(STAGES).find(([, v]) => v === this.stage)?.[0] ?? null) : null, shut: (id) => this.gates.get(id)?.shut ?? false, barred: (o) => this.barred.get(o)?.() ?? false, get pressX() { return self.input2.x; } }); ui.hint(false); this.trail = new Trail(this, r, this.grid); this.goal = ''; this.goalT = 2.2; ui.next = () => (run.data.trial ? null : this.guide.next());
     run.data.room = r.id; run.data.x = at.x; run.data.y = at.y; bus.emit('room:entered', { id: r.id }); this.cam.x = at.x - VIEW_W / 2; this.cam.y = at.y - VIEW_H * 0.62; this.camera(0, true); this.cameras.main.fadeIn(420, 3, 5, 10);
     ui.hud(!a.intro); ui.letterbox(false); audio.setAmbience(sky.ambience); const stage = this.stage as Stage | null, freed = run.has('boss_guardian'); if (stage) { void audio.setMusic('clearing'); void audio.prepare(stage.music[0]).then(() => audio.prepare(stage.music[1])); } else void audio.setMusic(r.id === 'clearing' ? 'woods' : freed && (r.music === 'village' || r.id === 'chapel') ? 'hearth' : r.music);
     const first = !run.has(`seen_${r.id}`); run.set(`seen_${r.id}`); if (!a.intro) { if (first) this.after(0.5, () => ui.banner(r.title, this.placeLine(r))); if (!a.wake) this.save(); if (first && env && r.id.endsWith('_a') && ['valley', 'lake', 'deadcity', 'voidlands'].includes(env.id) && !run.data.trial) this.after(0.1, () => ui.cards([...(env.id === 'valley' ? END_CARD : []), `Chapter ${['', '', 'Two', 'Three', 'Four', 'Five'][env.ch]}`, CHAPTER_NAMES[env.ch]], () => ui.banner(r.title, this.placeLine(r)))); }
@@ -135,9 +138,13 @@ export class GameplayScene extends Phaser.Scene {
     const [kind, trait] = type.split('+') as [string, Trait | undefined], w = this.asWorld, env = this.envOf(this.room.id), foe = kind === 'brute' ? new BrambleBrute(w, x, y) : new COMMON[kind](w, x, y);
     return trait || run.data.cycle ? foe.adapt(trait ?? null, env?.ch ?? (run.data.cycle ? 4 : 1)) : foe;
   }
+  /** Room to stand here, and ground within a short fall. */
+  private footed(x: number, y: number) { const g = this.grid; if (g.solidPx(x, y - 8) || g.solidPx(x, y - 60)) return false; for (let d = 0; d < 12 * TILE; d += 12) { const c = g.atPx(x, y + d + 2); if (c === Cell.Thorns) return false; if (c === Cell.Solid || c === Cell.OneWay || c === Cell.Water) return true; } return false; }
+  /** What the machines of this room share, and which of them stand in the way now. */
+  private works = new Works(); private barred = new Map<RoomObject, () => boolean>();
   private pairPortals() { const ps = this.props.filter((p): p is Portal => p instanceof Portal); for (const p of ps) p.twin = ps.find((q) => q.id === (p.id % 2 ? p.id + 1 : p.id - 1)) ?? null; }
   private placeObjects(r: RoomDef) {
-    const w = this.asWorld, env = this.envOf(r.id), done = env && run.has(bossFlag(env.id));
+    this.works = new Works(); this.barred.clear(); this.props.push(new Engine(this.works)); const w = this.asWorld, env = this.envOf(r.id), done = env && run.has(bossFlag(env.id));
     for (const o of r.objects) {
       const id = String(o.props.id ?? ''); if (o.type.includes('+')) { this.foes.push(this.spawn(o.type, o.x, o.y)); continue; }
       switch (o.type) {
@@ -151,6 +158,9 @@ export class GameplayScene extends Phaser.Scene {
         case 'mural': this.props.push(new Mural(w, o.x, o.y, o, (t) => ui.lore('A carving of four signs', [`In this order: ${t.map((k) => SIGNS[k]).join(', then ')}.`, 'Somewhere near here, four bells carry the same signs.'], () => undefined))); break;
         case 'key': if (!run.has(id)) this.props.push(new Key(w, o.x, o.y, o, (k) => { run.set(k); bus.emit('toast', { text: 'A key', sub: 'It fits a locked door in this place' }); this.save(); })); break;
         case 'ambush': this.props.push(new Ambush(w, o, { shut: () => this.shutRing(o), spawn: (k, x, y, n) => this.challenger(k, x, y, n, o), won: () => this.ringWon(o) })); break;
+        case 'rockfall': this.props.push(new Rockfall(w, o, this.sting(11))); break; case 'surge': this.props.push(new Surge(w, o)); break; case 'draft': this.props.push(new Draft(w, o, this.tint())); break;
+        case 'grille': { const g = new Grille(w, o, this.works); this.barred.set(o, () => g.closed); this.props.push(g); break; } case 'flip': this.foes.push(new Flip(w, o.x, o.y, this.works)); break;
+        case 'curtain': { const c = new Curtain(w, o, this.works, this.sting(9)); this.barred.set(o, () => c.closed); this.props.push(c); break; } case 'gong': this.foes.push(new Gong(w, o.x, o.y, this.works, Number(o.props.time ?? 6))); break;
         case 'cap': this.props.push(new Cap(w, o.x, o.y)); break; case 'bars': this.props.push(new Bars(w, o)); break; case 'veil': this.props.push(new Veil(w, o)); break; case 'blight': this.props.push(new Blight(w, o)); break;
         case 'glyph': this.foes.push(new Glyph(w, o.x, o.y, id, String(o.props.look ?? 'bell'), Number(o.props.time ?? 0), (open) => this.timedDoor(String(o.props.opens), open))); break;
         case 'perrin': this.props.push(new Npc(w, o.x, o.y, o, 'perrin', 'Perrin', () => this.greet('perrin', PERRIN, 'boss_devourer', () => ui.open('pack')))); break; case 'ilse': this.props.push(new Npc(w, o.x, o.y, o, 'ilse', 'Ilse', () => this.ilse())); break;

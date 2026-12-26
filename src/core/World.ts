@@ -13,7 +13,7 @@ import type { Player } from '../entities/player/Player';
 export interface Hit { dmg: number; dir: number; knock: number; poise: number; crit: boolean; kind: 'melee' | 'arrow' | 'flame' | 'plunge' | 'slam'; guardBreak: boolean; x: number; y: number; lift?: number }
 export type HitResult = 'hit' | 'blocked' | 'immune';
 /** A blow aimed at the player. */
-export interface Blow { dmg: number; x: number; knock: number; parryable: boolean; source?: Foe; effect?: Affliction }
+export interface Blow { dmg: number; x: number; knock: number; parryable: boolean; source?: Foe; effect?: Affliction; /** Too strong to be swung through, whatever is in your hands. */ breaks?: boolean }
 export type Affliction = 'burn' | 'chill' | 'venom';
 export type BlowResult = 'hit' | 'blocked' | 'parried' | 'evaded';
 
@@ -28,7 +28,7 @@ export interface Foe {
   destroy(): void;
 }
 /** What entities may touch. GameplayScene provides it. */
-export type Futile = 'thorns' | 'blight' | 'floor' | 'brazier' | 'shade' | 'shield';
+export type Futile = 'thorns' | 'blight' | 'floor' | 'brazier' | 'shade' | 'shield' | 'surge';
 export interface World {
   scene: Phaser.Scene; grid: Grid; fx: Fx; light: Lighting; input: Input; shots: Shots; player: Player; foes: Foe[]; time: number;
   /** Something the player just tried cannot work. The guide counts these. */

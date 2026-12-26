@@ -24,7 +24,7 @@ Read against the master development prompt. Ordered by how much a player would n
 | Twenty of the 25 keepers drew on the same 24 moves | Stage 1, done in 1.6.0 |
 | Nothing rewarded fighting well from blow to blow | Stage 1, done in 1.6.0 |
 | Weather never changed inside an area; one footstep for all ground; every keeper roared alike | Stage 1, done in 1.6.0 |
-| Chapters 2 to 5 use one six-room plan per area | Stage 2: change layouts and give each area a mechanic of its own, one chapter at a time |
+| Chapters 2 to 5 use one six-room plan per area | Stage 2: change layouts and give each area a mechanic of its own, one chapter at a time. Chapter 2 done in 1.7.0 |
 | Armour has no sets, weapons do not evolve, New Game Plus only raises numbers | Stage 3 |
 | Townsfolk never move and say little after their quest | Stage 4 |
 | Keepers' music has two parts, not layers; foes and weapons share sounds | Stage 5 |

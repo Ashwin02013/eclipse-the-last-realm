@@ -11,8 +11,9 @@ import { approach, clamp, overlap, pick, rnd, smooth, type Rect } from '../../ut
 import { gainXp } from '../enemies/Enemy';
 import { Humanoid, idlePose, keyed, pose, runPose, swingPose, type Look, type Pose } from '../Humanoid';
 import type { Boss } from './Boss';
+import { Resolve } from './Resolve';
 
-type S = 'dormant' | 'intro' | 'stalk' | 'bashUp' | 'bash' | 'hammerUp' | 'hammer' | 'sweepUp' | 'sweep' | 'throwUp' | 'thrown' | 'toll' | 'emberUp' | 'ember' | 'stunned' | 'shift' | 'settle' | 'dying' | 'gone';
+type S = 'dormant' | 'intro' | 'stalk' | 'bashUp' | 'bash' | 'hammerUp' | 'hammer' | 'sweepUp' | 'sweep' | 'throwUp' | 'thrown' | 'toll' | 'emberUp' | 'ember' | 'heaveUp' | 'heave' | 'stunned' | 'shift' | 'settle' | 'dying' | 'gone';
 const LOOK: Look = {
   scale: 2.35, thigh: 18, shin: 18, torso: 32, upper: 16, fore: 16, limb: 1.45,
   leg: '#2c2f3a', legLit: '#8f97ac', arm: '#363a48', armLit: '#a8b2c8', hand: '#1c1e28',
@@ -40,9 +41,10 @@ export class FallenGuardian implements Boss {
   body: Body; alive = true; open = false; hp: number; maxHp: number; phase = 1; st: S = 'dormant'; stT = 0; t = 0; facing: 1 | -1 = -1; onDefeated = () => {}; onPhase: (n: number) => void = () => {};
   private rig: Humanoid; private shield: Phaser.GameObjects.Image; private heart: Phaser.GameObjects.Image; private struck = false; private cd = 1; private last = ''; private guard = 160; private anim = 0; private flashT = 0; private hasShield = true; private fired = 0; private rest = 0.5; private stunFor = 2; private told = false; private turnT = 0;
   constructor(private w: World, x: number, private floor: number, private arena: { l: number; r: number }) {
-    const s = w.scene; textures(s); this.body = new Body(x, floor, 96, 186); this.maxHp = this.hp = Math.round(GUARDIAN.hp * run.rules.enemyHp); this.rig = new Humanoid(s, LOOK, 'gd', 'gd_hammer', DEPTH.enemy);
+    const s = w.scene; textures(s); this.body = new Body(x, floor, 96, 186); this.maxHp = this.hp = Math.round(GUARDIAN.hp * run.rules.enemyHp); this.res = new Resolve(this.maxHp); this.rig = new Humanoid(s, LOOK, 'gd', 'gd_hammer', DEPTH.enemy);
     this.shield = s.add.image(x, floor, 'gd_shield').setDepth(DEPTH.enemy + 0.2); this.heart = s.add.image(x, floor, 'glow').setBlendMode('ADD').setDepth(DEPTH.glow).setTint(0xe090ff);
   }
+  private res: Resolve; private from = 0; private to = 0;
   private go(s: S) { this.st = s; this.stT = 0; this.struck = false; this.fired = 0; this.open = s === 'stunned'; }
   private get p() { return this.w.player.body; }
   private get speed() { return [1, 1.14, 1.28][this.phase - 1] * (0.85 + 0.15 * run.rules.aggression); }
@@ -60,11 +62,11 @@ export class FallenGuardian implements Boss {
       if (this.guard <= 0) { fx.number(this.body.x, this.body.y - 210, 'Guard broken', '#ffd080'); this.stun(1.9); } else if (this.st === 'stalk') this.cd -= 0.25; return 'blocked';
     }
     const dmg = Math.round(h.dmg * (stunned ? 1.35 : 1)); this.hp -= dmg; this.flashT = 0.07; fx.impact(h.x, h.y, h.dir, stunned ? 0xffc0ff : 0xffe0b0, h.crit ? 6 : 3); fx.burst('shard', h.x, h.y, 3, 0x9aa4ba); audio.play(h.crit ? 'crit' : h.poise > 40 ? 'hitHeavy' : 'hit'); if (this.w.scene.registry.get('numbers') !== false) fx.number(h.x, h.y - 24, String(dmg), h.crit ? '#ffc04a' : '#fff3d8', h.crit);
-    bus.emit('boss:hp', { ratio: Math.max(0, this.hp / this.maxHp) }); if (this.hp <= 0) { this.fall(); return 'hit'; } if (this.want() > this.phase && !stunned) this.shift(); return 'hit';
+    bus.emit('boss:hp', { ratio: Math.max(0, this.hp / this.maxHp) }); if (this.hp <= 0) { this.fall(); return 'hit'; } if (stunned && this.res.struck(dmg) && this.stT > 0.5 && this.stunFor > this.stT + 0.2) { this.stunFor = this.stT + 0.12; fx.number(this.body.x, this.body.y - 210, 'Shakes it off', '#e8c8ff'); } if (this.want() > this.phase && !stunned) this.shift(); return 'hit';
   }
   onParried() { this.w.fx.number(this.body.x, this.body.y - 210, 'Parried', '#ffe0a0'); this.stun(1.7); }
   onBell(x: number) { if (!this.alive || ['dormant', 'intro', 'shift', 'dying', 'stunned'].includes(this.st)) return; if (Math.abs(x - this.body.x) < 340) { this.w.fx.number(this.body.x, this.body.y - 210, 'The bell!', '#ffe0a0'); this.stun(3); } }
-  private stun(t: number) { this.guard = 160; this.stunFor = t; this.body.vx = 0; this.go('stunned'); this.w.fx.ring(this.body.x, this.body.y - 100, 240, 0xffd080, 420); this.w.fx.shake(9); audio.play('parry', 0.8, 0.5); }
+  private stun(t: number) { this.res.down(); this.guard = 160; this.stunFor = t; this.body.vx = 0; this.go('stunned'); this.w.fx.ring(this.body.x, this.body.y - 100, 240, 0xffd080, 420); this.w.fx.shake(9); audio.play('parry', 0.8, 0.5); }
   private shift() { this.phase = this.want(); this.go('shift'); this.body.vx = 0; this.w.shots.clear(); if (!this.hasShield) this.hasShield = true; audio.play('roar', 1, 0.7); audio.play('bell', 0.7, 0.7); this.w.fx.shake(16); this.w.fx.flash(0xffa050, 0.3, 700); this.w.fx.ring(this.body.x, this.body.y - 90, 520, 0xffb870, 800); this.onPhase(this.phase); const pl = this.w.player; if (Math.abs(pl.body.x - this.body.x) < 240 && pl.alive) { pl.body.vx = Math.sign(pl.body.x - this.body.x || 1) * 600; pl.body.vy = -280; } }
   private fall() { this.alive = false; this.hp = 0; this.w.shots.clear(); this.go('dying'); this.open = false; audio.play('crit'); audio.play('bell', 1, 0.8); this.w.fx.stop(0.45); this.w.fx.flash(0xffffff, 0.8, 900); this.w.fx.shake(18); gainXp(GUARDIAN.xp); }
   private hit(box: Rect, dmg: number, knock: number, parryable: boolean) { if (this.struck || !overlap(box, this.w.player.hurtRect())) return; if (this.w.player.takeBlow({ dmg, x: this.body.x, knock, parryable, source: this }) !== 'evaded') this.struck = true; }
@@ -80,12 +82,16 @@ export class FallenGuardian implements Boss {
   step(dt: number) {
     this.t += dt; this.stT += dt; this.flashT -= dt; this.guard = Math.min(160, this.guard + 14 * dt); const b = this.body, { fx, shots } = this.w, sp = this.speed, T = this.stT, once = (at: number) => T >= at && T < at + dt * 1.01; if (this.st === 'gone') return;
     if (this.alive && this.st !== 'dormant' && !this.w.player.alive) { b.vx = approach(b.vx, 0, 900 * dt); if (this.st !== 'settle') this.go('settle'); this.stT = 0; }
+    if (this.alive && this.w.player.alive && this.res.crowded(dt, Math.abs(this.p.x - b.x) < 100 && this.p.y > b.y - 220, this.st === 'stalk' || this.st === 'settle')) { audio.play('warn', 0.8, 0.9); this.go('heaveUp'); return; }
     switch (this.st) {
+      // Someone is inside his guard: he brings the hammer down on his own feet and goes over them, shield first.
+      case 'heaveUp': b.vx = approach(b.vx, 0, 1600 * dt); fx.light.flash(b.x, this.floor, 260, 0xffb060, 0.9); if (Math.random() < 0.7) fx.burst('ember', b.x + rnd(-150, 150), this.floor, 1, 0xffb060); if (T > 0.5) { audio.play('slam'); audio.play('bell', 0.4, 1.3); fx.shake(15); fx.ring(b.x, this.floor - 40, 260, 0xffc070, 340); this.struck = false; this.hit({ x: b.x - 160, y: b.y - 150, w: 320, h: 150 }, 18, 560, false); const { l, r } = this.arena, s = this.p.x - l > r - this.p.x ? -1 : 1; this.from = b.x; this.to = clamp(this.p.x + s * rnd(380, 500), l + 90, r - 90); this.go('heave'); } break;
+      case 'heave': { const L = 0.7, k = Math.min(1, T / L); b.x = this.from + (this.to - this.from) * k; b.y = this.floor - Math.sin(k * Math.PI) * 190; b.vy = 0; b.vx = 0; if (k >= 1) { b.y = this.floor; audio.play('slam', 1, 0.8); fx.shake(16); fx.burst('shard', b.x, b.y, 18, 0x6a5f58); fx.burst('dust', b.x, b.y, 14, 0xe0c8a0); for (const s of [-1, 1]) shots.wave(b.x + s * 70, b.y, s, 380 * sp, 11, 0.7); this.face(); this.settle(0.35); } break; }
       case 'dormant': break;
       case 'intro': if (once(0.5)) audio.play('gate'); if (once(1.5)) { audio.play('roar', 1, 0.7); fx.shake(10); } if (T > 2.7) { this.cd = 0.5; this.go('stalk'); } break;
       case 'stalk': { // Turning is slow: getting behind him is a real opening.
         const want = this.p.x > b.x ? 1 : -1; if (want !== this.facing) { this.turnT += dt; if (this.turnT > 0.55 / sp) { this.facing = want; this.turnT = 0; } } else this.turnT = 0;
-        this.cd -= dt; const d = Math.abs(this.p.x - b.x); b.vx = approach(b.vx, d > 150 ? this.facing * 92 * sp : 0, 500 * dt); if (Math.abs(b.vx) > 50 && Math.floor(this.anim / Math.PI) !== Math.floor((this.anim - (Math.abs(b.vx) * dt) / 62) / Math.PI)) { audio.play('hoof', 0.7, 0.6); fx.shake(1.6); } if (this.cd <= 0) this.choose(); break;
+        this.cd -= dt; const d = Math.abs(this.p.x - b.x); b.vx = approach(b.vx, d > 165 + Math.sin(this.t * 1.3) * 55 ? this.facing * 135 * sp : d < 105 + Math.sin(this.t * 1.3) * 40 ? -this.facing * 95 : 0, 600 * dt); if (Math.abs(b.vx) > 50 && Math.floor(this.anim / Math.PI) !== Math.floor((this.anim - (Math.abs(b.vx) * dt) / 62) / Math.PI)) { audio.play('hoof', 0.7, 0.6); fx.shake(1.6); } if (this.cd <= 0) this.choose(); break;
       }
       case 'bashUp': b.vx = approach(b.vx, 0, 1400 * dt); if (T < 0.2) this.face(); if (T > (this.run ? 0.75 : 0.48) / sp) { audio.play('dash', 1, 0.6); b.vx = this.facing * (this.run ? 760 : 520); this.go('bash'); } break;
       case 'bash': { const L = this.run ? 0.62 : 0.22; if (T < L) { b.vx = this.facing * (this.run ? 720 : 480); this.hit(this.front(10, -170, 92, 168), this.run ? 28 : 23, 560, true); if (this.run && Math.random() < 0.4) fx.burst('dust', b.x, b.y, 2, 0xd8c8a8); } else b.vx = approach(b.vx, 0, 2200 * dt); if (b.hitWall && this.run) { audio.play('slam'); fx.shake(14); this.stun(1.6); break; } if (T > L + 0.35) this.settle(0.4); break; }
@@ -98,12 +104,12 @@ export class FallenGuardian implements Boss {
       case 'toll': { b.vx = approach(b.vx, 0, 1200 * dt); const n = 4 + this.phase; if (once(0.55)) { audio.play('bell', 1, 0.75); fx.ring(b.x, b.y - 190, 420, 0xffd890, 700); } if (T > 0.6 && this.fired < n && T > 0.6 + this.fired * 0.2) { const i = this.fired++; shots.shard(clamp(this.p.x + (i % 2 ? rnd(-260, 260) : rnd(-26, 26)), this.arena.l + 20, this.arena.r - 20), b.y, 0.72, 19); } if (T > 0.6 + n * 0.2 + 0.7) this.settle(0.2); break; }
       case 'emberUp': b.vx = approach(b.vx, 0, 1400 * dt); this.face(); if (T > 0.6 / sp) this.go('ember'); break;
       case 'ember': if (once(0.1)) { audio.play('flame', 1, 0.7); fx.shake(8); for (let i = 0; i < 4; i++) shots.fire(clamp(b.x + this.facing * (150 + i * 150), this.arena.l + 40, this.arena.r - 40), b.y, 0.45 + i * 0.13, 13, 3.4); } if (T > 0.8) this.settle(0.3); break;
-      case 'stunned': b.vx = approach(b.vx, 0, 1600 * dt); if (T > this.stunFor) { if (this.want() > this.phase) this.shift(); else this.settle(0.1); } break;
+      case 'stunned': b.vx = approach(b.vx, 0, 1600 * dt); if (T > this.stunFor) { this.res.up(); if (this.want() > this.phase) this.shift(); else this.settle(0.1); } break;
       case 'shift': b.vx = 0; if (T > 1.5) { this.cd = 0.2; this.go('stalk'); } break;
       case 'settle': b.vx = approach(b.vx, 0, 900 * dt); if (T > this.rest) { this.cd = rnd(0.45, 1) / sp / run.rules.aggression; this.go('stalk'); } break;
       case 'dying': b.vx = 0; if (once(1.3)) audio.play('slam', 0.7); if (T > 1.4 && Math.random() < 0.45) fx.burst('soul', b.x + rnd(-60, 60), b.y - rnd(10, 150), 2, pick([0xffd090, 0xfff0d0, 0xa8d0f0])); if (T > 4.6) { this.go('gone'); this.show(false); this.onDefeated(); } break;
     }
-    if (this.st !== 'dormant') { b.vy = Math.min(b.vy + 2600 * dt, 1500); b.move(this.w.grid, dt); b.x = clamp(b.x, this.arena.l + 60, this.arena.r - 60); } void this.floor;
+    if (this.st !== 'dormant' && this.st !== 'heave') { b.vy = Math.min(b.vy + 2600 * dt, 1500); b.move(this.w.grid, dt); b.x = clamp(b.x, this.arena.l + 60, this.arena.r - 60); } void this.floor;
   }
   private show(v: boolean) { this.rig.root.setVisible(v); this.shield.setVisible(v); this.heart.setVisible(v); }
   private target(dt: number): [Pose, number] {
@@ -111,7 +117,8 @@ export class FallenGuardian implements Boss {
     switch (this.st) {
       case 'dormant': return [kneel, 6]; case 'intro': return [T < 1.2 ? kneel : pose({ t: -14, h: -20, af: 150, ef: 20, w: 20, ab: 50, eb: 60, lf: 16, lb: -14 }), 4];
       case 'bashUp': return [pose({ t: -10, h: 6, af: -60, ef: -30, w: -20, ab: 20, eb: 100, lf: 24, kf: 24, lb: -26, kb: 26, y: 5 }), 12]; case 'bash': return [pose({ t: 26, h: -14, af: -80, ef: -20, w: -10, ab: 80, eb: 20, lf: 46, kf: 40, lb: -42, kb: 12, y: 6 }), 30];
-      case 'hammerUp': return [pose({ t: -20, h: 6, af: 192, ef: 26, w: 12, ab: 30, eb: 40, lf: 26, kf: 18, lb: -22, kb: 12, rot: Math.sin(this.t * 52) * Math.min(1.2, T * 1.6) }), 10]; case 'hammer': return [pose({ t: 38, h: -14, af: 60, ef: 2, w: -12, ab: -20, eb: 20, lf: 50, kf: 52, lb: -34, kb: 18, y: 9 }), 42];
+      case 'heave': return [pose({ t: 20, h: -14, af: -70, ef: -20, w: -10, ab: 88, eb: 10, lf: 62, kf: 84, lb: 10, kb: 86, y: -4 }), 24];
+      case 'heaveUp': case 'hammerUp': return [pose({ t: -20, h: 6, af: 192, ef: 26, w: 12, ab: 30, eb: 40, lf: 26, kf: 18, lb: -22, kb: 12, rot: Math.sin(this.t * 52) * Math.min(1.2, T * 1.6) }), 10]; case 'hammer': return [pose({ t: 38, h: -14, af: 60, ef: 2, w: -12, ab: -20, eb: 20, lf: 50, kf: 52, lb: -34, kb: 18, y: 9 }), 42];
       case 'sweepUp': return [pose({ t: 22, h: -8, af: -70, ef: 10, w: 0, ab: 50, eb: 40, lf: 40, kf: 46, lb: -30, kb: 26, y: 9 }), 11]; case 'sweep': return [swingPose('up', 0.4 + T * 0.9, 0.42, 0.72), 26];
       case 'throwUp': return [pose({ t: -16, h: 8, ab: -70, eb: 40, af: 40, ef: 40, w: 10, lf: 26, lb: -24 }), 11]; case 'thrown': return [T < 0.4 ? pose({ t: 24, ab: 96, eb: 4, af: -20, lf: 40, kf: 30, lb: -34 }) : idlePose(this.t, pose({ t: 8, ab: 60, eb: 20, af: 10, ef: 30, w: 40 })), 18];
       case 'toll': return [T < 0.5 ? pose({ t: -14, h: -14, af: 176, ef: 10, w: 6, ab: 40, eb: 70 }) : pose({ t: -6, h: -18, af: 172 + Math.sin(this.t * 30) * 7, ef: 10, w: 8, ab: 40, eb: 70 }), 14]; case 'emberUp': return [pose({ t: 24, af: -60, ef: 10, w: 10, ab: 40, lf: 34, kf: 40, lb: -30, y: 8 }), 12]; case 'ember': return [pose({ t: 28, af: 70, ef: 4, w: 6, ab: -20, lf: 46, kf: 40, lb: -36, y: 8 }), 34];

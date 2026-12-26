@@ -17,6 +17,7 @@ export class Steps {
       const x = Math.floor(o.x / TILE), y = Math.floor(o.y / TILE), n = Math.max(1, Math.round(o.w / TILE));
       if (o.type === 'crumble' || o.type === 'veil') for (let i = 0; i < n; i++) mark(x + i, y - 1);
       if (o.type === 'lift') { const dx = Number(o.props.dx), dy = Number(o.props.dy), s = Math.max(Math.abs(dx), Math.abs(dy), 1); for (let k = 0; k <= s; k++) for (let i = 0; i < n; i++) mark(x + i + Math.round((dx * k) / s), y - 1 + Math.round((dy * k) / s)); }
+      if (o.type === 'draft') for (let k = 0; k <= Math.round(o.h / TILE); k++) for (let i = 0; i < n; i++) mark(x + i, y - 1 + k);
       if (o.type === 'vent' || o.type === 'cap') for (let k = 0; k < 8; k++) for (let i = -1; i < 1; i++) mark(Math.floor(o.x / TILE + 0.5) + i, y - 1 - k);
       if (o.type === 'portal') { const id = Number(o.props.id), to = room.objects.find((q) => q.type === 'portal' && Number(q.props.id) === (id % 2 ? id + 1 : id - 1)); if (to) this.link.set((y - 1) * w + x, (Math.floor(to.y / TILE) - 1) * w + Math.floor(to.x / TILE)); }
     }

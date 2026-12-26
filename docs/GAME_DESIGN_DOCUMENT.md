@@ -65,7 +65,7 @@ Each environment has four rooms: the way in (first mark), the heart (shrine, sea
 
 | Chapter | Environments | Element | Physics |
 |---|---|---|---|
-| 2 The Burning Kingdom | Ashen Valley, Lava Caverns, Dragon's Nest, Obsidian Fortress, Fire Throne | burning | lava, vents, crumbling ledges, wind |
+| 2 The Burning Kingdom | Ashen Valley, Lava Caverns, Dragon's Nest, Obsidian Fortress, Fire Throne | burning | lava, vents, crumbling ledges, wind, falling stones, rising melt, hot air, paired grilles, fires and gongs |
 | 3 The Frozen Silence | Frozen Lake, Icebound Forest, Lost Cathedral, Frost Citadel, Eternal Glacier | chill | ice, icicles, headwind |
 | 4 The Fallen Empire | Dead City, Blood Marsh, Sunken Kingdom, Black Tower, Emperor's Domain | poison | bog, light water, blinking bridges |
 | 5 The Final Eclipse | Voidlands, Shattered Sky, Forgotten Dimension, Eclipse Sanctuary, The Last Realm | void | low gravity, portals, gusts |

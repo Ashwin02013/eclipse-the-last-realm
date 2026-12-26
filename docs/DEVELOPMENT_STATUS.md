@@ -1,6 +1,6 @@
 # Development status
 
-Version 1.6.2, 25 December 2026. Complete from the first room to all three endings, and tested by scripts.
+Version 1.7.1, 26 December 2026. Complete from the first room to all three endings, and tested by scripts.
 
 ## Built
 - 25 environments, 154 rooms, one continuous road from Whispering Woods to The Last Realm.
@@ -15,6 +15,26 @@ Version 1.6.2, 25 December 2026. Complete from the first room to all three endin
 ## Not built
 - Townsfolk schedules. They stay in one place.
 - Chapters 2 to 5 share a six-room plan per environment. Layout, hazards, foes and scenery differ, but they are less individual than Chapter 1.
+
+## New in 1.7.1
+- Every keeper moves. Crowd one for too long and it throws you off and crosses the arena, each body type in its own way.
+- One stagger can only take so much health before the keeper shakes it off, and it stands firm for nine seconds after. No keeper can be staggered over and over.
+- The Hollow Stag stalks, gallops in bounds, leaps over you when cornered and kicks at anyone underneath. The kick is lit first and breaks through greatsword armour. Blows from directly beneath do half damage. If the kick misses, it is open for longer.
+- The Fallen Guardian strikes the ground at its own feet and leaps clear. The Shadow Warden circles, and blinks away when crowded. The Ruin Sentinel's head sways.
+- Health changed to match: Stag 1450 to 1500, Guardian 2700 to 2450, Sentinel 3400 to 2900, Warden 3700 to 3200.
+- New tests: `tools/masher.mjs` stands under each keeper and only attacks; it must lose. `tools/stag.mjs` plays the Stag as a slow newcomer.
+
+## New in 1.7.0
+- **The Burning Kingdom is redrawn.** The way in, the heart and the side wing of all five areas in Chapter 2 have new layouts (`tools/chapter2.mjs`), 15 rooms in all. The puzzle rooms, champions and keepers are as they were. Glyphs, chests, gates and shrines kept their names, so saves carry over. A save that stood where there is rock now wakes at the shrine or the way in.
+- **Each area has a machine of its own** (`src/entities/props/Kingdom.ts`):
+  - Ashen Valley: stones that fall in waves. The ground lights first, and any roof is a shelter.
+  - Lava Caverns: melt that rises and sinks. A dashed line shows how high it will come.
+  - Dragon's Nest: columns of hot air that carry you up and hold you there.
+  - Obsidian Fortress: red and blue grilles. A lever opens one colour and shuts the other.
+  - Fire Throne: walls of fire that go out for six breaths when a gong is struck.
+- The hint button explains the grilles, the fire and the melt, and points at the nearest lever or gong. The red arrows know about rising air.
+- Six new hidden urns, two of them behind cracked walls.
+- `npm run kingdom` proves with the hero's own physics that everything is reachable by quick taps, that nobody can be shut in, that there is time to climb out of the melt, and that one gong is enough for each fire. `tools/kingdom.mjs` tries every machine in the real game.
 
 ## New in 1.6.2
 - **The Cave Devourer is fairer.** Its bite used to follow its eruption with no warning, and in the third phase an eruption gave a quarter of a second. Now the place it will strike is fixed and lit for at least 0.56 seconds, in every phase. Its blows take 15 to 25% less, its pull is weaker, its health is 2650 instead of 3000, and falling stones are no longer followed at once by an eruption.

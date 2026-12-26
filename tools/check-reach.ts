@@ -3,6 +3,7 @@
 import { PlayerMotor } from '../src/entities/player/PlayerMotor';
 import { ROOMS, makeGrid, exitSpawn } from '../src/systems/world/Rooms';
 import { Cell } from '../src/systems/physics/Grid';
+import { ride } from '../src/systems/physics/Draft';
 import { overlap } from '../src/utils/math';
 import { ENVS } from '../src/data/realm';
 
@@ -57,7 +58,8 @@ for (const [room, from, ab, open, must, mustNot] of cases) {
   const at = r.objects.find((o) => o.props.id === from || o.type === from);
   const s = at && at.type !== 'exit' ? at : exitSpawn(r, from);
   const targets = r.objects.filter((o) => ['exit', 'mote', 'cache', 'chest', 'orb', 'brazier', 'shrine', 'lore', 'lantern', 'glyph', 'ember', 'folk', 'keeper'].includes(o.type));
-  const env = ENVS.find((e) => room.startsWith(`${e.id}_`))?.phys, zones = r.objects.filter((o) => o.type === 'vent'), caps = env || room.includes('_') ? r.objects.filter((o) => o.type === 'cap') : [], doors = r.objects.filter((o) => o.type === 'portal');
+  const env = ENVS.find((e) => room.startsWith(`${e.id}_`))?.phys, drafts = r.objects.filter((o) => o.type === 'draft'), zones = r.objects.filter((o) => o.type === 'vent'), caps = env || room.includes('_') ? r.objects.filter((o) => o.type === 'cap') : [], doors = r.objects.filter((o) => o.type === 'portal');
+  if (room.includes('_') && !/_[ef]$/.test(room)) for (const o of r.objects) if (o.type === 'lift') { const dx = Number(o.props.dx), dy = Number(o.props.dy); for (let y = Math.min(0, dy); y <= Math.max(0, dy); y++) for (let x = 0; x < o.w / 48 + dx; x++) if (grid.at(o.x / 48 + x, o.y / 48 + y) === Cell.Empty) grid.set(o.x / 48 + x, o.y / 48 + y, Cell.OneWay); }
   if (TAP || room.includes('_')) for (const o of r.objects) if (o.type === 'crumble' || o.type === 'veil') for (let x = o.x / 48; x < (o.x + o.w) / 48; x++) grid.set(x, o.y / 48, Cell.OneWay);
   // Wall climbing multiplies the states, so those searches use a coarser net.
   const Q = ab.wall ? 40 : 24, V = ab.wall ? 450 : 300;
@@ -72,7 +74,7 @@ for (const [room, from, ab, open, must, mustNot] of cases) {
       const press = act === 1 || act === 3, up = press && (n.body.grounded || n.coyote > 0 || !n.usedDouble || n.wall !== 0) ? HOLD : 0;
       for (let i = 0; i < HOLD && !dead; i++) {
         n.step(grid, { x, y: act === 3 ? 1 : ab.wall && x ? -1 : 0, jumpPressed: (act === 1 || act === 3) && i === 0, jumpHeld: TAP ? i < up : act === 1 || n.jumping, dodgePressed: act === 2 && i === 0 }, ab, DT);
-        const b = n.body; for (const v of zones) if (Math.abs(b.x - v.x) < 38 && b.y > v.y - 330 && b.y < v.y + 6) { b.vy = Math.max(-760, b.vy - 6400 * DT); b.grounded = false; n.jumping = false; n.usedDouble = n.usedDash = false; }
+        const b = n.body; for (const d of drafts) ride(n, d, act === 3, DT); for (const v of zones) if (Math.abs(b.x - v.x) < 38 && b.y > v.y - 330 && b.y < v.y + 6) { b.vy = Math.max(-760, b.vy - 6400 * DT); b.grounded = false; n.jumping = false; n.usedDouble = n.usedDash = false; }
         if (grid.atPx(b.x, b.y - 10) === Cell.Thorns) dead = true;
         const box = b.rect();
         for (const t of targets) { const id = String(t.props.id ?? t.props.who ?? t.type); if (!got.has(id) && overlap(box, t.w ? t : { x: t.x - 24, y: t.y - 48, w: 48, h: 48 })) got.add(id); }
